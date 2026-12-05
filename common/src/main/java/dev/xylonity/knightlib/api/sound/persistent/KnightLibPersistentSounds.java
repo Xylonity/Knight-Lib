@@ -6,9 +6,9 @@ import dev.xylonity.knightlib.api.sound.persistent.impl.PersistentSoundProfileBu
 import dev.xylonity.knightlib.network.packets.PersistentSoundTickS2C;
 import net.minecraft.world.entity.Entity;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Persistent (looping) sound management API, meant for constant or stated-dependant small sound effects (like an idle sound from a robot)
@@ -54,7 +54,7 @@ import java.util.List;
  */
 public final class KnightLibPersistentSounds {
 
-    private static final List<PersistentSoundProfile<?>> PROFILES = new ArrayList<>();
+    private static final List<PersistentSoundProfile<?>> PROFILES = new CopyOnWriteArrayList<>();
     private static volatile PersistentSoundEngine engine = PersistentSoundEngine.NOOP;
 
     private KnightLibPersistentSounds() {

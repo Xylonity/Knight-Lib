@@ -1,3 +1,7 @@
+# 2.1.1
+- Fixed a random crash on forge startup when several mods using knightlib register their content at the same time
+- Fixed a random crash on forge client startup when several mods register persistent sound profiles at the same time
+
 # 2.1.0
 - Added multiple client sided events for passenger rendering and weapon custom swing animations
 - The essence entity blacklist and whitelist accept entity tags (like #minecraft:skeletons), and whitelisted entities drop essence even when they aren't monsters
