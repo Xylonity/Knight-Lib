@@ -5,9 +5,9 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Supplier;
 
 /**
@@ -17,7 +17,7 @@ import java.util.function.Supplier;
  */
 public final class KnightLibEntityBiomeSpawns {
 
-    private static final List<EntityBiomeSpawnEntry<?>> ENTRIES = new ArrayList<>();
+    private static final List<EntityBiomeSpawnEntry<?>> ENTRIES = new CopyOnWriteArrayList<>();
     private static volatile boolean frozen = false;
 
     private KnightLibEntityBiomeSpawns() {

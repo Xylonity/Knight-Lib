@@ -3,14 +3,12 @@ package dev.xylonity.knightlib.api.registrar;
 import dev.xylonity.knightlib.KnightLib;
 import net.minecraft.core.Registry;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public final class ResourceDispatcher {
 
-    private static final List<ResourceRegistry<?>> REGISTRIES = new ArrayList<>();
-
-    private ResourceDispatcher() { ;; }
+    private static final List<ResourceRegistry<?>> REGISTRIES = new CopyOnWriteArrayList<>();
 
     /**
      * Creates a ResourceRegistry for a given type and modid

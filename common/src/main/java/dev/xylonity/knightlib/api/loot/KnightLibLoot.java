@@ -10,9 +10,9 @@ import net.minecraft.world.level.storage.loot.predicates.LootItemRandomChanceCon
 import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
 import net.minecraft.world.level.storage.loot.providers.number.UniformGenerator;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Fast entity loot drop registration API.
@@ -22,7 +22,7 @@ import java.util.List;
  */
 public final class KnightLibLoot {
 
-    private static final List<EntityLootEntry> ENTITY_ENTRIES = new ArrayList<>();
+    private static final List<EntityLootEntry> ENTITY_ENTRIES = new CopyOnWriteArrayList<>();
 
     private KnightLibLoot() {
         ;;
