@@ -114,7 +114,7 @@ publishing {
         }
     }
     repositories {
-        maven { url = uri("file:///C:/maven") }
+        maven { url = uri("file:///X:/maven-centralish/maven") }
     }
 }
 
