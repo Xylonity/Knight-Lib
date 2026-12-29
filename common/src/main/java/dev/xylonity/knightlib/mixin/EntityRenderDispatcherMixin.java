@@ -46,10 +46,10 @@ public abstract class EntityRenderDispatcherMixin {
         // Renders the bone hitbox OBBs from the given entity
         if (entity instanceof BoneHitboxHolder hitboxHolder) {
             final BoneHitboxManager manager = hitboxHolder.getBoneHitboxManager();
-            if (manager != null && manager.isActive()) {
+            if (manager != null) {
                 manager.updateClientPose(partialTicks);
                 for (final BoneHitbox hitbox : manager.getAll()) {
-                    if (!hitbox.isEnabled()) {
+                    if (!manager.isHitboxEnabled(hitbox)) {
                         continue;
                     }
 
