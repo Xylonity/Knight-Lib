@@ -56,6 +56,7 @@ public final class GeoCube {
         final Matrix4f pose = poseStack.last().pose();
         final Matrix3f normalMatrix = poseStack.last().normal();
         final Vector3f scratch = new Vector3f();
+        final Vector3f transformed = new Vector3f();
 
         for (final Face face : faces) {
             final Vector3f normal = normalMatrix.transform(face.normal().x(), face.normal().y(), face.normal().z(), scratch);
@@ -63,13 +64,16 @@ public final class GeoCube {
 
             for (final Vertex vertex : face.vertices()) {
                 final Vector3f position = vertex.position();
-                consumer.vertex(pose, position.x(), position.y(), position.z());
-                consumer.color(r, g, b, a);
-                consumer.uv(vertex.u(), vertex.v());
-                consumer.overlayCoords(packedOverlay);
-                consumer.uv2(packedLight);
-                consumer.normal(normal.x(), normal.y(), normal.z());
-                consumer.endVertex();
+                pose.transformPosition(position.x(), position.y(), position.z(), transformed);
+
+                consumer.vertex(
+                        transformed.x(), transformed.y(), transformed.z(),
+                        r, g, b, a,
+                        vertex.u(), vertex.v(),
+                        packedOverlay, packedLight,
+                        normal.x(), normal.y(), normal.z()
+                );
+
             }
 
         }
