@@ -33,7 +33,8 @@ public abstract class EntityRenderDispatcherMixin {
                     value = "INVOKE",
                     target = "Lcom/mojang/blaze3d/vertex/PoseStack;popPose()V",
                     ordinal = 0
-            )
+            ),
+            require = 0
     )
     private <E extends Entity> void knightlib$renderOBBHitboxes(E entity, double x, double y, double z, float rotationYaw, float partialTicks, PoseStack poseStack, MultiBufferSource buffer, int packedLight, CallbackInfo ci) {
         if (!shouldRenderHitBoxes() || entity.isInvisible() || Minecraft.getInstance().showOnlyReducedInfo()) {
