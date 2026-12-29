@@ -49,7 +49,7 @@ public abstract class EntityRenderDispatcherMixin {
             if (manager != null) {
                 manager.updateClientPose(partialTicks);
                 for (final BoneHitbox hitbox : manager.getAll()) {
-                    if (!manager.isHitboxEnabled(hitbox)) {
+                    if (!manager.isHitboxActive(hitbox)) {
                         continue;
                     }
 

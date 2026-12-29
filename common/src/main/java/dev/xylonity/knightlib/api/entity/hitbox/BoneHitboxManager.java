@@ -336,7 +336,8 @@ public class BoneHitboxManager {
 
     }
 
-    private boolean isHitboxActive(BoneHitbox hitbox) {
+    /// Whether a hitbox is switched on and inside one of its activation windows
+    public boolean isHitboxActive(BoneHitbox hitbox) {
         if (!isHitboxEnabled(hitbox)) {
             return false;
         }
