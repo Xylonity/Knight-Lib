@@ -2,6 +2,7 @@ package dev.xylonity.knightlib.mixin;
 
 import dev.xylonity.knightlib.api.entity.hitbox.BoneHitboxHolder;
 import dev.xylonity.knightlib.api.entity.hitbox.BoneHitboxManager;
+import dev.xylonity.knightlib.api.entity.hitbox.internal.BoneHitboxLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.level.Level;
@@ -34,30 +35,26 @@ public abstract class ProjectileUtilMixin {
 
         Entity bestEntity = null;
         Vec3 bestLocation = null;
-        for (final Entity candidate : level.getEntities(projectile, boundingBox.inflate(2d), filter)) {
-            if (!(candidate instanceof BoneHitboxHolder holder)) {
+        for (final Entity entity : ((BoneHitboxLevel) level).knightlib$getBoneHitboxHolders()) {
+            if (entity == projectile || !filter.test(entity)) {
                 continue;
             }
 
-            final BoneHitboxManager manager = holder.getBoneHitboxManager();
-            if (manager == null || !manager.isActive() || manager.getOwner() != candidate) {
+            final BoneHitboxManager manager = ((BoneHitboxHolder) entity).getBoneHitboxManager();
+            if (manager == null || manager.getOwner() != entity) {
                 continue;
             }
 
-            if (level.isClientSide) {
-                manager.updateClientPose(1f);
-            }
-
-            final Vec3 hit = manager.clipAttackable(start, end);
+            final BoneHitboxManager.RayHit hit = level.isClientSide ? manager.rayTraceClient(start, end, 1f) : manager.rayTraceAttackable(start, end);
             if (hit == null) {
                 continue;
             }
 
-            final double distanceSqr = hit.distanceToSqr(start);
+            final double distanceSqr = hit.location().distanceToSqr(start);
             if (distanceSqr < bestDistanceSqr) {
                 bestDistanceSqr = distanceSqr;
-                bestEntity = candidate;
-                bestLocation = hit;
+                bestEntity = entity;
+                bestLocation = hit.location();
             }
 
         }
