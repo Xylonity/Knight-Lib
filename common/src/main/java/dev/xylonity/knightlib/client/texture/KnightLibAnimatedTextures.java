@@ -103,6 +103,18 @@ public final class KnightLibAnimatedTextures {
         return KnightLib.MOD_ID.equals(location.getNamespace()) && location.getPath().startsWith(ALIAS_PREFIX);
     }
 
+    /**
+     * Texture file behind a location returned by {@link #resolve(ResourceLocation)}
+     */
+    static ResourceLocation source(ResourceLocation texture) {
+        if (!isInternalAlias(texture)) {
+            return texture;
+        }
+
+        final String[] source = texture.getPath().substring(ALIAS_PREFIX.length()).split("/", 2);
+        return ResourceLocation.tryBuild(source[0], source[1]);
+    }
+
     private static ResourceLocation aliasFor(ResourceLocation source) {
         return KnightLib.of(ALIAS_PREFIX + source.getNamespace() + "/" + source.getPath());
     }

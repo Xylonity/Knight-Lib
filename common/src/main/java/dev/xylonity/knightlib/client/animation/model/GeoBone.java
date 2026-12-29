@@ -2,6 +2,7 @@ package dev.xylonity.knightlib.client.animation.model;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.xylonity.knightlib.client.texture.PaintedTexture;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -10,6 +11,7 @@ import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -179,6 +181,51 @@ public final class GeoBone {
 
         for (final GeoBone child : children) {
             child.renderSelected(poseStack, consumer, packedLight, packedOverlay, r, g, b, a, selectedBones);
+        }
+
+        poseStack.popPose();
+    }
+
+    /**
+     * Gathers the painted cubes of this bone and its children
+     */
+    boolean collectPainted(PaintedTexture texture, Map<GeoBone, List<GeoCube>> painted) {
+        final List<GeoCube> paintedCubes = cubes.stream().map(cube -> cube.painted(texture)).filter(GeoCube::hasFaces).toList();
+        boolean foundAny = !paintedCubes.isEmpty();
+        for (final GeoBone child : children) {
+            foundAny |= child.collectPainted(texture, painted);
+        }
+
+        if (foundAny) {
+            painted.put(this, paintedCubes);
+        }
+
+        return foundAny;
+    }
+
+    void renderPainted(PoseStack poseStack, VertexConsumer consumer, int packedLight, int packedOverlay, float r, float g, float b, float a, Map<GeoBone, List<GeoCube>> painted) {
+        final List<GeoCube> paintedCubes = painted.get(this);
+        if (!visible || paintedCubes == null) {
+            return;
+        }
+
+        poseStack.pushPose();
+
+        poseStack.translate(x / 16f, y / 16f, z / 16f);
+
+        if (rotX != 0f || rotY != 0f || rotZ != 0f) {
+            poseStack.mulPose(new Quaternionf().rotationZYX((float) Math.toRadians(rotZ), (float) Math.toRadians(rotY), (float) Math.toRadians(rotX)));
+        }
+        if (scaleX != 1f || scaleY != 1f || scaleZ != 1f) {
+            poseStack.scale(scaleX, scaleY, scaleZ);
+        }
+
+        for (final GeoCube cube : paintedCubes) {
+            cube.render(poseStack, consumer, packedLight, packedOverlay, r, g, b, a);
+        }
+
+        for (final GeoBone child : children) {
+            child.renderPainted(poseStack, consumer, packedLight, packedOverlay, r, g, b, a, painted);
         }
 
         poseStack.popPose();

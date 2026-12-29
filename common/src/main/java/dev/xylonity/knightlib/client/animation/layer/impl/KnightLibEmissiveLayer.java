@@ -94,10 +94,17 @@ public class KnightLibEmissiveLayer<T> extends KnightLibTextureLayer<T> {
     @Override
     protected void renderTexture(KnightLibRenderLayerContext<T> context, ResourceLocation texture, RenderType renderType, int resolvedColor) {
         if (writeDepth) {
-            context.renderModel(KnightLibRenderTypes.entityEmissiveDepthMask(texture), getPackedLight(context), getPackedOverlay(context), resolvedColor);
+            context.renderPainted(texture, KnightLibRenderTypes.entityEmissiveDepthMask(texture), getPackedLight(context), getPackedOverlay(context), resolvedColor);
         }
 
-        super.renderTexture(context, texture, renderType, resolvedColor);
+        // Another rendertype could show the transparent pixels
+        if (renderType == KnightLibRenderTypes.entityEmissive(texture, false)) {
+            context.renderPainted(texture, renderType, getPackedLight(context), getPackedOverlay(context), resolvedColor);
+        }
+        else {
+            super.renderTexture(context, texture, renderType, resolvedColor);
+        }
+
     }
 
     @Override

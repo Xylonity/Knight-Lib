@@ -7,6 +7,7 @@ import dev.xylonity.knightlib.client.animation.model.KnightLibModel;
 import dev.xylonity.knightlib.client.animation.renderer.KnightLibItemRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemDisplayContext;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3f;
@@ -153,6 +154,21 @@ public final class KnightLibRenderLayerContext<T> {
         }
         else {
             model.render(poseStack, consumer, light, overlay, resolved.red(), resolved.green(), resolved.blue(), resolved.alpha());
+        }
+
+    }
+
+    /**
+     * Re-renders only the faces where the texture has something painted. The rendertype must hide the transparent pixels
+     */
+    public void renderPainted(ResourceLocation texture, RenderType renderType, int light, int overlay, int argb) {
+        final VertexConsumer consumer = buffer(renderType);
+        final KnightLibColor color = KnightLibColor.fromArgb(argb);
+        if (livingModelFrame) {
+            model.renderLivingPainted(poseStack, consumer, light, overlay, color.red(), color.green(), color.blue(), color.alpha(), texture);
+        }
+        else {
+            model.renderPainted(poseStack, consumer, light, overlay, color.red(), color.green(), color.blue(), color.alpha(), texture);
         }
 
     }

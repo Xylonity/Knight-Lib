@@ -2,6 +2,7 @@ package dev.xylonity.knightlib.client.animation.model;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.xylonity.knightlib.client.texture.PaintedTexture;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -84,6 +85,18 @@ public final class GeoCube {
     }
 
     /**
+     * Same cube with only the faces where the texture has something painted
+     */
+    GeoCube painted(PaintedTexture texture) {
+        final Face[] painted = Arrays.stream(faces).filter(face -> face.isPainted(texture)).toArray(Face[]::new);
+        return new GeoCube(painted, flatX ? 0f : 1f, flatY ? 0f : 1f, flatZ ? 0f : 1f);
+    }
+
+    boolean hasFaces() {
+        return faces.length > 0;
+    }
+
+    /**
      * Lighting correction for zero-thickness cubes
      */
     void fixInvertedFlatNormal(Vector3f normal) {
@@ -106,6 +119,21 @@ public final class GeoCube {
 
         boolean isEmpty() {
             return vertices[0].position().equals(vertices[1].position()) || vertices[1].position().equals(vertices[2].position());
+        }
+
+        boolean isPainted(PaintedTexture texture) {
+            float minU = Float.POSITIVE_INFINITY;
+            float minV = Float.POSITIVE_INFINITY;
+            float maxU = Float.NEGATIVE_INFINITY;
+            float maxV = Float.NEGATIVE_INFINITY;
+            for (final Vertex vertex : vertices) {
+                minU = Math.min(minU, vertex.u());
+                minV = Math.min(minV, vertex.v());
+                maxU = Math.max(maxU, vertex.u());
+                maxV = Math.max(maxV, vertex.v());
+            }
+
+            return texture.isPainted(minU, minV, maxU, maxV);
         }
 
     }

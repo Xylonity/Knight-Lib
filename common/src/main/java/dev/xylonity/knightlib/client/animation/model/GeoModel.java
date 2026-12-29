@@ -4,11 +4,17 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.xylonity.knightlib.client.animation.KnightLibPose;
 import dev.xylonity.knightlib.client.animation.geo.GeoModelDefinition;
+import dev.xylonity.knightlib.client.texture.PaintedTexture;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -24,9 +30,12 @@ public final class GeoModel extends KnightLibModel {
     public static final String ROOT = "__root";
 
     private final GeoBone root;
+
     private final Map<String, GeoBone> bones = new LinkedHashMap<>();
     private final Set<String> boneNames;
     private final Set<String> locatorNames;
+
+    private final Map<ResourceLocation, Optional<Map<GeoBone, List<GeoCube>>>> paintedCubes = new HashMap<>();
 
     public GeoModel(GeoModelDefinition definition) {
         this.root = new GeoBone(ROOT, 0f, 0f, 0f, 0f, 0f, 0f, true, java.util.List.of());
@@ -268,6 +277,35 @@ public final class GeoModel extends KnightLibModel {
     @Override
     public void renderBones(PoseStack poseStack, VertexConsumer consumer, int packedLight, int packedOverlay, float r, float g, float b, float a, Set<String> boneNames) {
         root.renderSelected(poseStack, consumer, packedLight, packedOverlay, r, g, b, a, boneNames);
+    }
+
+    @Override
+    public void renderPainted(PoseStack poseStack, VertexConsumer consumer, int packedLight, int packedOverlay, float r, float g, float b, float a, ResourceLocation texture) {
+        final Optional<Map<GeoBone, List<GeoCube>>> painted = paintedCubes.computeIfAbsent(texture, location -> Optional.ofNullable(PaintedTexture.read(location)).map(this::collectPainted));
+        if (painted.isPresent()) {
+            root.renderPainted(poseStack, consumer, packedLight, packedOverlay, r, g, b, a, painted.get());
+        }
+        else {
+            render(poseStack, consumer, packedLight, packedOverlay, r, g, b, a);
+        }
+
+    }
+
+    private Map<GeoBone, List<GeoCube>> collectPainted(PaintedTexture texture) {
+        final Map<GeoBone, List<GeoCube>> painted = new IdentityHashMap<>();
+        root.collectPainted(texture, painted);
+        return painted;
+    }
+
+    @Override
+    public void renderLivingPainted(PoseStack poseStack, VertexConsumer consumer, int packedLight, int packedOverlay, float r, float g, float b, float a, ResourceLocation texture) {
+        poseStack.pushPose();
+
+        poseStack.translate(0f, 1.501f, 0f);
+        poseStack.scale(-1f, -1f, 1f);
+        renderPainted(poseStack, consumer, packedLight, packedOverlay, r, g, b, a, texture);
+
+        poseStack.popPose();
     }
 
     @Override
