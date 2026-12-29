@@ -7,6 +7,8 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.Arrays;
+
 /**
  * Immutable baked cube geometry. By the time a cube gets here means it's ready for rendering as almost every pass is applied.
  *
@@ -28,7 +30,6 @@ public final class GeoCube {
     }
 
     public GeoCube(Face[] faces, float authoredSizeX, float authoredSizeY, float authoredSizeZ) {
-        this.faces = faces;
         this.flatX = authoredSizeX == 0f;
         this.flatY = authoredSizeY == 0f;
         this.flatZ = authoredSizeZ == 0f;
@@ -46,6 +47,8 @@ public final class GeoCube {
         }
 
         this.absoluteExtents = new Vec3(x, y, z);
+        // The sides of a decal have no area
+        this.faces = Arrays.stream(faces).filter(face -> !face.isEmpty()).toArray(Face[]::new);
     }
 
     public Vec3 absoluteExtents() {
@@ -100,7 +103,11 @@ public final class GeoCube {
             Vector3f normal,
             Vertex[] vertices
     ) {
-        ;;
+
+        boolean isEmpty() {
+            return vertices[0].position().equals(vertices[1].position()) || vertices[1].position().equals(vertices[2].position());
+        }
+
     }
 
     public record Vertex(
