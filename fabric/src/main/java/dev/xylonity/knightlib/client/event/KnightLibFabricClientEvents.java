@@ -69,6 +69,7 @@ public final class KnightLibFabricClientEvents {
         registerRenderLayers();
         registerKeyMappings();
         registerBossBars();
+        registerHumanoidAnimations();
         registerItemRenderers();
     }
 
@@ -173,6 +174,10 @@ public final class KnightLibFabricClientEvents {
     private static void registerBossBars() {
         BossBarRegistrationEvent event = new BossBarRegistrationEvent();
         KnightLibEvents.CLIENT.dispatch(event);
+    }
+
+    private static void registerHumanoidAnimations() {
+        KnightLibEvents.CLIENT.dispatch(new HumanoidAnimationRegistrationEvent());
     }
 
     private static void onEntityLoadOrUnloadEvents() {
