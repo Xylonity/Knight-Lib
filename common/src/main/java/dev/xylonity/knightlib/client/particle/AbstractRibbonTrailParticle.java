@@ -96,6 +96,7 @@ public abstract class AbstractRibbonTrailParticle extends Particle {
 
         // Building ribbon quads here
         int segments = totalSegments();
+        int light = getLightColor(partialTicks);
         for (int i = 0; i < segments; i++) {
             // sampling the next point along the ribbon
             Vec3 samplex = sampleTrailPoint(i * segmentInterval(), partialTicks);
@@ -112,7 +113,7 @@ public abstract class AbstractRibbonTrailParticle extends Particle {
                     .color(r, g, b, ribbonAlpha)
                     .uv(u1, 1.0F)
                     .overlayCoords(OverlayTexture.NO_OVERLAY)
-                    .uv2(getLightColor(partialTicks))
+                    .uv2(light)
                     .normal(norm, 0, 1, 0)
                     .endVertex();
 
@@ -121,7 +122,7 @@ public abstract class AbstractRibbonTrailParticle extends Particle {
                     .color(r, g, b, ribbonAlpha)
                     .uv(u2, 1.0F)
                     .overlayCoords(OverlayTexture.NO_OVERLAY)
-                    .uv2(getLightColor(partialTicks))
+                    .uv2(light)
                     .normal(norm, 0, 1, 0)
                     .endVertex();
 
@@ -130,7 +131,7 @@ public abstract class AbstractRibbonTrailParticle extends Particle {
                     .color(r, g, b, ribbonAlpha)
                     .uv(u2, 0.0F)
                     .overlayCoords(OverlayTexture.NO_OVERLAY)
-                    .uv2(getLightColor(partialTicks))
+                    .uv2(light)
                     .normal(norm, 0, 1, 0)
                     .endVertex();
 
@@ -139,7 +140,7 @@ public abstract class AbstractRibbonTrailParticle extends Particle {
                     .color(r, g, b, ribbonAlpha)
                     .uv(u1, 0.0F)
                     .overlayCoords(OverlayTexture.NO_OVERLAY)
-                    .uv2(getLightColor(partialTicks))
+                    .uv2(light)
                     .normal(norm, 0, 1, 0)
                     .endVertex();
 
