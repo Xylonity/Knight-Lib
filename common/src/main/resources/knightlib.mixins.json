@@ -9,15 +9,18 @@
     "EntityAnimationMixin",
     "ItemStackAnimationMixin",
     "LevelBlockEntityAnimationMixin",
+    "LevelBoneHitboxMixin",
     "LootTableResourcesMixin",
     "ProjectileUtilMixin",
     "RecipeManagerMixin",
+    "ServerLevelEntityCallbacksMixin",
     "SmithingMenuMixin",
     "LivingEntityWeaponMixin"
   ],
   "client": [
     "AbstractTickableSoundInstanceAccessor",
     "CameraAccessor",
+    "ClientLevelEntityCallbacksMixin",
     "EntityRenderDispatcherMixin",
     "GameRendererAccessor",
     "GameRendererMixin",
