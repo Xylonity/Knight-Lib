@@ -33,6 +33,10 @@ public final class BlockEntityAnimationTicker {
     }
 
     public static void unregister(BlockEntity blockEntity) {
+        if (!(blockEntity instanceof KnightLibAnimatable)) {
+            return;
+        }
+
         synchronized (BY_LEVEL) {
             removeFromAll(blockEntity);
         }
