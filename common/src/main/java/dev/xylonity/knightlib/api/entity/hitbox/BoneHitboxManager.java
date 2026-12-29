@@ -38,6 +38,7 @@ public class BoneHitboxManager {
     private final ArrayDeque<PoseSnapshot> history = new ArrayDeque<>();
 
     private boolean active = true;
+    private boolean bonesOnly;
     private int transformTimeoutTicks;
 
     private long clientPoseTick = Long.MIN_VALUE;
@@ -91,6 +92,29 @@ public class BoneHitboxManager {
 
     public boolean isActive() {
         return active;
+    }
+
+    /**
+     * Makes players and projectiles go through the bbox of the entity so only its attackable hitboxes can be hit
+     */
+    public BoneHitboxManager bonesOnly() {
+        this.bonesOnly = true;
+        return this;
+    }
+
+    public boolean isBonesOnly() {
+        if (!bonesOnly || (owner.level().isClientSide && rig == null)) {
+            return false;
+        }
+
+        for (final BoneHitbox hitbox : hitboxes.values()) {
+            if (hitbox.reactsWhenAttacked() && isHitboxEnabled(hitbox)) {
+                return true;
+            }
+
+        }
+
+        return false;
     }
 
     /**
@@ -271,7 +295,7 @@ public class BoneHitboxManager {
                 broadPhase = broadPhase == null ? sampleBounds : broadPhase.minmax(sampleBounds);
             }
 
-            final List<Entity> entities = owner.level().getEntities(owner, broadPhase, hitbox.getFilter());
+            final List<Entity> entities = owner.level().getEntities(owner, broadPhase, entity -> hitbox.canTouch(owner, entity));
             for (final Entity entity : entities) {
                 if (entity == owner) {
                     continue;
@@ -282,6 +306,10 @@ public class BoneHitboxManager {
 
                 for (final OBB sample : sweep) {
                     if (sample.intersects(entity.getBoundingBox())) {
+                        if (!hitbox.goesThroughBlocks() && !isExposed(entity)) {
+                            break;
+                        }
+
                         hitbox.applyCooldown(entity);
 
                         if (hitbox.reactsOnContact()) {
@@ -582,7 +610,19 @@ public class BoneHitboxManager {
         return false;
     }
 
-    private static boolean hasClearPath(ServerPlayer attacker, Vec3 start, Vec3 end) {
+    /// Blocks only protect the target if they cover it from both the eyes and the center of the entity
+    private boolean isExposed(Entity target) {
+        for (final Vec3 start : List.of(owner.getEyePosition(), owner.getBoundingBox().getCenter())) {
+            if (hasClearPath(owner, start, target.getEyePosition()) || hasClearPath(owner, start, target.getBoundingBox().getCenter())) {
+                return true;
+            }
+
+        }
+
+        return false;
+    }
+
+    private static boolean hasClearPath(LivingEntity attacker, Vec3 start, Vec3 end) {
         final BlockHitResult blockHit = attacker.level().clip(new ClipContext(start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, attacker));
         return blockHit.getType() == HitResult.Type.MISS || blockHit.getLocation().distanceToSqr(start) + 1.0E-6 >= end.distanceToSqr(start);
     }

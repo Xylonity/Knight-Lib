@@ -32,6 +32,8 @@ import java.util.function.Predicate;
  */
 public class BoneHitbox {
 
+    private static final Predicate<Entity> ANY_LIVING = entity -> entity instanceof LivingEntity;
+
     private final String boneName;
     private @Nullable Vec3 baseHalfExtents;
     private @Nullable Vec3 halfExtents;
@@ -43,7 +45,10 @@ public class BoneHitbox {
     private boolean enabled = true;
     private final List<ActivationWindow> activationWindows = new ArrayList<>();
     private @Nullable BooleanSupplier condition;
-    private Predicate<Entity> filter = entity -> entity instanceof LivingEntity;
+
+    private Predicate<Entity> filter = ANY_LIVING;
+
+    private boolean throughBlocks;
 
     private @Nullable OBB currentOBB;
     private @Nullable OBB previousOBB;
@@ -150,6 +155,14 @@ public class BoneHitbox {
     }
 
     /**
+     * Lets this hitbox touch entities behind walls
+     */
+    public BoneHitbox throughBlocks() {
+        this.throughBlocks = true;
+        return this;
+    }
+
+    /**
      * Defines what this hitbox does when its animated volume touches another entity
      */
     public BoneHitbox onContact(ContactHandler handler) {
@@ -177,6 +190,10 @@ public class BoneHitbox {
 
         });
 
+    }
+
+    public BoneHitbox meleeOnContact() {
+        return onContact((hitbox, owner, target) -> owner.doHurtTarget(target));
     }
 
     /**
@@ -252,6 +269,18 @@ public class BoneHitbox {
 
     public Predicate<Entity> getFilter() {
         return filter;
+    }
+
+    boolean canTouch(LivingEntity owner, Entity target) {
+        if (!filter.test(target)) {
+            return false;
+        }
+
+        return filter != ANY_LIVING || (owner.canAttack((LivingEntity) target) && !owner.isAlliedTo(target) && !owner.isPassengerOfSameVehicle(target));
+    }
+
+    boolean goesThroughBlocks() {
+        return throughBlocks;
     }
 
     public boolean reactsOnContact() {
