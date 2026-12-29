@@ -25,10 +25,12 @@
     "MultiPlayerGameModeMixin",
     "PostChainAccessor",
     "PostPassAccessor",
+    "HumanoidModelAnimationMixin",
     "HumanoidModelWeaponMixin",
     "ItemInHandLayerMixin",
     "ItemInHandRendererWeaponMixin",
     "LevelRendererPassengerMixin",
+    "LivingEntityRendererAnimationMixin",
     "MinecraftInputMixin",
     "MultiPlayerGameModeAccessor"
   ],
