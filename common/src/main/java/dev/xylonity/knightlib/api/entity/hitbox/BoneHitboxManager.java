@@ -42,6 +42,7 @@ public class BoneHitboxManager {
 
     private long clientPoseTick = Long.MIN_VALUE;
     private @Nullable Set<String> syncedDisabled;
+    private @Nullable BoneHitbox hurtHitbox;
 
     private @Nullable BiConsumer<BoneHitbox, Entity> hitCallback;
     private @Nullable BoneHitboxPoseProvider poseProvider;
@@ -525,13 +526,30 @@ public class BoneHitboxManager {
 
             final OBB obb = snapshot.attackableObbs().get(boneName);
             if (obb != null && canReach(attacker, obb, reach)) {
-                requested.handleAttack(owner, attacker);
+                hurtHitbox = requested;
+                try {
+                    requested.handleAttack(owner, attacker);
+                }
+                finally {
+                    hurtHitbox = null;
+                }
+
                 return true;
             }
 
         }
 
         return false;
+    }
+
+    /// Hitbox the current attack or projectile is hurting the owner
+    public @Nullable BoneHitbox getHurtHitbox() {
+        return hurtHitbox;
+    }
+
+    /// Internal, only set while a hit is being processed
+    public void setHurtHitbox(@Nullable BoneHitbox hitbox) {
+        this.hurtHitbox = hitbox;
     }
 
     private static boolean canReach(ServerPlayer attacker, OBB obb, double reach) {

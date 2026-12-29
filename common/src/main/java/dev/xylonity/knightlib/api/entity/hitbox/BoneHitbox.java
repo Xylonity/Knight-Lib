@@ -47,9 +47,13 @@ public class BoneHitbox {
 
     private @Nullable OBB currentOBB;
     private @Nullable OBB previousOBB;
+
     private @Nullable ContactHandler contactHandler;
     private @Nullable AttackHandler attackHandler;
+
     private final Map<Integer, Integer> hitCooldowns = new HashMap<>();
+
+    private float damageMultiplier = 1f;
 
     private BoneHitbox(String boneName, @Nullable Vec3 halfExtents, boolean autoSize) {
         if (boneName == null || boneName.isBlank() || boneName.length() > 64) {
@@ -185,6 +189,19 @@ public class BoneHitbox {
     public BoneHitbox damageOwner(float amount) {
         validateDamage(amount);
         return onAttacked((hitbox, owner, attacker) -> owner.hurt(owner.damageSources().playerAttack(attacker), amount));
+    }
+
+    /**
+     * Scales the damage dealt to the owner through this hitbox. 0 blocks the hit.
+     */
+    public BoneHitbox damageMultiplier(float multiplier) {
+        validateDamage(multiplier);
+        this.damageMultiplier = multiplier;
+        return attackHandler == null ? damageOwner() : this;
+    }
+
+    public float getDamageMultiplier() {
+        return damageMultiplier;
     }
 
     public String getBoneName() {

@@ -11,10 +11,12 @@
     "LevelBlockEntityAnimationMixin",
     "LevelBoneHitboxMixin",
     "LootTableResourcesMixin",
+    "ProjectileBoneHitboxMixin",
     "ProjectileUtilMixin",
     "RecipeManagerMixin",
     "ServerLevelEntityCallbacksMixin",
     "SmithingMenuMixin",
+    "LivingEntityBoneHitboxMixin",
     "LivingEntityWeaponMixin"
   ],
   "client": [
