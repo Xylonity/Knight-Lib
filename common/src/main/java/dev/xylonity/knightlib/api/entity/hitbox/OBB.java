@@ -242,6 +242,20 @@ public class OBB {
         return tMin * rayLength;
     }
 
+    /**
+     * Returns the point of this OBB closest to the given one (itself if it's inside)
+     */
+    public Vec3 closestPoint(final Vec3 point) {
+        final Vec3 delta = point.subtract(center);
+        Vec3 closest = center;
+        for (int i = 0; i < 3; i++) {
+            final double half = halfExtent(i);
+            closest = closest.add(toVec3(axes[i]).scale(Math.max(-half, Math.min(half, dot(delta, axes[i])))));
+        }
+
+        return closest;
+    }
+
     private static double dot(Vec3 vector, Vector3f axis) {
         return vector.x * axis.x() + vector.y * axis.y() + vector.z * axis.z();
     }
