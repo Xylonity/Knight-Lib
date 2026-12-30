@@ -6,6 +6,7 @@ import dev.xylonity.knightlib.api.event.impl.server.*;
 import dev.xylonity.knightlib.common.event.impl.EntityAttributeRegistrationEventFabric;
 import dev.xylonity.knightlib.common.event.impl.SpawnPlacementRegistrationEventFabric;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
@@ -49,6 +50,7 @@ public final class KnightLibFabricServerEvents {
         onLootTableModificationEvent();
         onPlayerTrackingEvents();
         onPlayerRespawnEvents();
+        onPlayerDimensionEvents();
     }
 
     private static void onPlayerTrackingEvents() {
@@ -65,6 +67,13 @@ public final class KnightLibFabricServerEvents {
 
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) ->
                 KnightLibEvents.SERVER.dispatch(new ServerPlayerRespawnEvent(newPlayer, alive))
+        );
+
+    }
+
+    private static void onPlayerDimensionEvents() {
+        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) ->
+                KnightLibEvents.SERVER.dispatch(new PlayerChangedDimensionEvent(player.server, player, origin.dimension(), destination.dimension()))
         );
 
     }
