@@ -73,6 +73,14 @@ public class GameRendererMixin {
 
     }
 
+    @Inject(method = "renderItemInHand", at = @At("HEAD"), cancellable = true)
+    private void knightlib$hideHandInCameraEditor(PoseStack poseStack, Camera camera, float partialTicks, CallbackInfo ci) {
+        if (CameraPathEditor.isActive()) {
+            ci.cancel();
+        }
+
+    }
+
     @Inject(method = "bobHurt", at = @At("RETURN"))
     private void knightlib$applyCameraRoll(PoseStack poseStack, float partialTicks, CallbackInfo ci) {
         if (knightlib$cameraRoll != 0f) {

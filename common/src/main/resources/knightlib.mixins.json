@@ -21,6 +21,7 @@
     "LivingEntityWeaponMixin"
   ],
   "client": [
+    "AbstractClientPlayerMixin",
     "AbstractTickableSoundInstanceAccessor",
     "CameraAccessor",
     "ClientLevelEntityCallbacksMixin",
