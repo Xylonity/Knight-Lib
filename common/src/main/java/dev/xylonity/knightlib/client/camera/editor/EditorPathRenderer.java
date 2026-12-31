@@ -1,5 +1,6 @@
 package dev.xylonity.knightlib.client.camera.editor;
 
+import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -10,10 +11,10 @@ import dev.xylonity.knightlib.client.shader.post.interop.PostShaderRenderStage;
 import dev.xylonity.knightlib.client.KnightLibRenderTypes;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -29,22 +30,16 @@ public final class EditorPathRenderer {
     private static final float TIME_MARK_EVERY_TICKS = 20f;
     private static final float HANDLE_FRACTION = 1f / 3f;
 
-    // Path gradient endpoints
-    private static final float[] COLOR_START = { 0.30f, 0.85f, 1.00f };
-    private static final float[] COLOR_END = { 1.00f, 0.55f, 0.20f };
-
-    private static final float[] COLOR_SELECTED = { 0.95f, 0.78f, 0.25f };
-    private static final float[] COLOR_KEYFRAME = { 0.92f, 0.92f, 0.92f };
-    private static final float[] COLOR_HANDLE = { 1.00f, 0.35f, 0.80f };
-    private static final float[] COLOR_GHOST = { 0.35f, 1.00f, 0.75f };
-    private static final float[] COLOR_CUT = { 0.60f, 0.60f, 0.65f };
+    // Same colors as the timeline
+    private static final float[] COLOR_SELECTED = { 0.94f, 0.90f, 0.27f };
+    private static final float[] COLOR_PATH = { 0.96f, 0.96f, 0.96f };
+    private static final float[] COLOR_PLAYHEAD = { 0.37f, 0.71f, 0.96f };
+    private static final float[] COLOR_HOVER = { 1.00f, 1.00f, 1.00f };
 
     // Move/rotate camera of the selected keyframe
     private static final float[] COLOR_AXIS_X = { 0.96f, 0.28f, 0.32f };
     private static final float[] COLOR_AXIS_Y = { 0.42f, 0.88f, 0.36f };
     private static final float[] COLOR_AXIS_Z = { 0.30f, 0.52f, 0.98f };
-    private static final float[] COLOR_RING_YAW = { 0.25f, 0.85f, 0.85f };
-    private static final float[] COLOR_RING_PITCH = { 0.95f, 0.60f, 0.25f };
 
     private static final int RING_SEGMENTS = 40;
 
@@ -53,16 +48,15 @@ public final class EditorPathRenderer {
     private static Vec3 lastCameraPos = Vec3.ZERO;
     private static boolean hasMatrices = false;
 
-    private EditorPathRenderer() {
-        ;;
-    }
+    @Nullable
+    private static PickResult hovered;
 
     public static void onRenderStage(final ClientRenderLevelStageEvent event) {
         if (event.getStage() != PostShaderRenderStage.AFTER_LEVEL) {
             return;
         }
 
-        if (!CameraPathEditor.isActive() || CameraPathEditor.isPreviewing() || CameraPathManager.isPlaying()) {
+        if (!CameraPathEditor.isActive() || CameraPathEditor.isPreviewing() || CameraPathManager.isPlaying() || CameraPathEditor.isLookingThrough()) {
             hasMatrices = false;
             return;
         }
@@ -94,9 +88,35 @@ public final class EditorPathRenderer {
 
         draw(poseStack, buffers.getBuffer(RenderType.lines()), session, 1f);
         buffers.endBatch(RenderType.lines());
+    }
 
-        drawLabels(poseStack, buffers, session, camera);
-        buffers.endBatch();
+    public static void setHovered(@Nullable PickResult result) {
+        hovered = result;
+    }
+
+    public static boolean isHovered(PickKind kind, int index) {
+        return hovered != null && hovered.kind() == kind && hovered.index() == index;
+    }
+
+    private static float[] colorOf(PickKind kind, int index, float[] color) {
+        return isHovered(kind, index) ? COLOR_HOVER : color;
+    }
+
+    @Nullable
+    public static Vec2 project(Vec3 position) {
+        if (!hasMatrices) {
+            return null;
+        }
+
+        final Vec3 relative = position.subtract(lastCameraPos);
+        final Vector4f point = new Vector4f((float) relative.x, (float) relative.y, (float) relative.z, 1f);
+        LAST_PROJECTION.transform(LAST_MODEL_VIEW.transform(point));
+        if (point.w <= 0.05f) {
+            return null;
+        }
+
+        final Window window = Minecraft.getInstance().getWindow();
+        return new Vec2((point.x / point.w + 1f) / 2f * window.getGuiScaledWidth(), (1f - point.y / point.w) / 2f * window.getGuiScaledHeight());
     }
 
     /**
@@ -184,12 +204,12 @@ public final class EditorPathRenderer {
         final double inner = length * 0.3;
 
         PickResult best = null;
-        best = pickBetween(ray, best, pickSegment(ray, PickKind.AXIS_X, selected, position.add(inner, 0, 0), position.add(length, 0, 0)));
-        best = pickBetween(ray, best, pickSegment(ray, PickKind.AXIS_Y, selected, position.add(0, inner, 0), position.add(0, length, 0)));
-        best = pickBetween(ray, best, pickSegment(ray, PickKind.AXIS_Z, selected, position.add(0, 0, inner), position.add(0, 0, length)));
+        best = pickCloser(best, pickSegment(ray, PickKind.AXIS_X, selected, position.add(inner, 0, 0), position.add(length, 0, 0)));
+        best = pickCloser(best, pickSegment(ray, PickKind.AXIS_Y, selected, position.add(0, inner, 0), position.add(0, length, 0)));
+        best = pickCloser(best, pickSegment(ray, PickKind.AXIS_Z, selected, position.add(0, 0, inner), position.add(0, 0, length)));
 
-        best = pickBetween(ray, best, pickRing(ray, PickKind.RING_YAW, selected, position, new Vec3(0, 1, 0), ring));
-        best = pickBetween(ray, best, pickRing(ray, PickKind.RING_PITCH, selected, position, rightVector(keyframe.yaw), ring));
+        best = pickCloser(best, pickRing(ray, PickKind.RING_YAW, selected, position, new Vec3(0, 1, 0), ring));
+        best = pickCloser(best, pickRing(ray, PickKind.RING_PITCH, selected, position, rightVector(keyframe.yaw), ring));
 
         return best;
     }
@@ -198,7 +218,7 @@ public final class EditorPathRenderer {
      * World size of the selected keyframe's gizmo
      */
     public static double gizmoScale(Vec3 position) {
-        return Math.max(0.5, position.distanceTo(lastCameraPos) * 0.11);
+        return Math.max(0.5, position.distanceTo(lastCameraPos) * 0.13);
     }
 
     public static double ringRadius(Vec3 position) {
@@ -268,7 +288,7 @@ public final class EditorPathRenderer {
         final double radius = Math.max(0.07, along * 0.02);
         final double distance = ray.origin().add(ray.direction().scale(along)).distanceTo(point);
 
-        return distance <= radius ? new PickResult(kind, index, point, along) : null;
+        return distance <= radius ? new PickResult(kind, index, point, along, distance / radius) : null;
     }
 
     @Nullable
@@ -284,11 +304,9 @@ public final class EditorPathRenderer {
         }
 
         final double tolerance = Math.max(0.07, along * 0.02);
-        if (Math.abs(hit.distanceTo(center) - radius) > tolerance) {
-            return null;
-        }
+        final double distance = Math.abs(hit.distanceTo(center) - radius);
 
-        return new PickResult(kind, index, hit, along);
+        return distance <= tolerance ? new PickResult(kind, index, hit, along, distance / tolerance) : null;
     }
 
     /**
@@ -350,7 +368,7 @@ public final class EditorPathRenderer {
         final double radius = Math.max(baseRadius, along * 0.022);
         final double distance = ray.origin().add(ray.direction().scale(along)).distanceTo(position);
 
-        return distance <= radius ? new PickResult(kind, index, position, along) : null;
+        return distance <= radius ? new PickResult(kind, index, position, along, distance / radius) : null;
     }
 
     @Nullable
@@ -365,24 +383,34 @@ public final class EditorPathRenderer {
         return a.distanceAlongRay() <= b.distanceAlongRay() ? a : b;
     }
 
+    @Nullable
+    private static PickResult pickCloser(@Nullable PickResult a, @Nullable PickResult b) {
+        if (a == null || b == null) {
+            return a == null ? b : a;
+        }
+
+        return a.miss() <= b.miss() ? a : b;
+    }
+
     private static void draw(PoseStack poseStack, VertexConsumer lines, CameraEditorSession session, float alpha) {
         final CameraPathSampler sampler = session.sampler();
         if (sampler == null) {
             return;
         }
 
-        drawTrajectory(poseStack, lines, sampler, alpha);
+        drawTrajectory(poseStack, lines, sampler, session.selectedIndex(), alpha);
         drawTimeMarks(poseStack, lines, sampler, alpha);
 
         for (int i = 0; i < session.keyframeCount(); i++) {
             final EditorKeyframe keyframe = session.keyframes().get(i);
-            final float[] color = (i == session.selectedIndex()) ? COLOR_SELECTED : COLOR_KEYFRAME;
+            final float[] color = (i == session.selectedIndex()) ? COLOR_SELECTED : (isHovered(PickKind.KEYFRAME, i) ? COLOR_SELECTED : COLOR_PATH);
 
             drawCameraGizmo(poseStack, lines, keyframe.position, keyframe.yaw, keyframe.pitch, color, alpha, 0.7f);
         }
 
-        drawHandles(poseStack, lines, session, alpha);
-        drawMoveRotateGizmo(poseStack, lines, session, alpha);
+        final float grabbable = Math.max(0.8f, alpha);
+        drawHandles(poseStack, lines, session, grabbable);
+        drawMoveRotateGizmo(poseStack, lines, session, grabbable);
         drawGhost(poseStack, lines, session, sampler, alpha);
     }
 
@@ -392,17 +420,18 @@ public final class EditorPathRenderer {
             return;
         }
 
+        final int index = session.selectedIndex();
         final Vec3 position = keyframe.position;
         final double length = gizmoScale(position);
         final double ring = ringRadius(position);
 
-        drawArrow(poseStack, lines, position, new Vec3(1, 0, 0), length, COLOR_AXIS_X, alpha);
-        drawArrow(poseStack, lines, position, new Vec3(0, 1, 0), length, COLOR_AXIS_Y, alpha);
-        drawArrow(poseStack, lines, position, new Vec3(0, 0, 1), length, COLOR_AXIS_Z, alpha);
+        drawArrow(poseStack, lines, position, new Vec3(1, 0, 0), length, colorOf(PickKind.AXIS_X, index, COLOR_AXIS_X), alpha);
+        drawArrow(poseStack, lines, position, new Vec3(0, 1, 0), length, colorOf(PickKind.AXIS_Y, index, COLOR_AXIS_Y), alpha);
+        drawArrow(poseStack, lines, position, new Vec3(0, 0, 1), length, colorOf(PickKind.AXIS_Z, index, COLOR_AXIS_Z), alpha);
 
         // Yaw and pitch rings
-        drawRing(poseStack, lines, position, new Vec3(1, 0, 0), new Vec3(0, 0, 1), ring, COLOR_RING_YAW, alpha);
-        drawRing(poseStack, lines, position, forwardVector(keyframe.yaw), new Vec3(0, 1, 0), ring, COLOR_RING_PITCH, alpha);
+        drawRing(poseStack, lines, position, new Vec3(1, 0, 0), new Vec3(0, 0, 1), ring, colorOf(PickKind.RING_YAW, index, COLOR_AXIS_Y), alpha);
+        drawRing(poseStack, lines, position, forwardVector(keyframe.yaw), new Vec3(0, 1, 0), ring, colorOf(PickKind.RING_PITCH, index, COLOR_AXIS_X), alpha);
     }
 
     private static void drawArrow(PoseStack poseStack, VertexConsumer lines, Vec3 origin, Vec3 direction, double length, float[] color, float alpha) {
@@ -437,28 +466,22 @@ public final class EditorPathRenderer {
     /**
      * The trajectory line
      */
-    private static void drawTrajectory(PoseStack poseStack, VertexConsumer lines, CameraPathSampler sampler, float alpha) {
-        final float travel = Math.max(1f, sampler.travelTicks());
-
+    private static void drawTrajectory(PoseStack poseStack, VertexConsumer lines, CameraPathSampler sampler, int selected, float alpha) {
         for (int i = 1; i < sampler.keyframeCount(); i++) {
             final Vec3 from = sampler.keyframe(i - 1).position();
             final Vec3 to = sampler.keyframe(i).position();
 
+            final float[] color = i == selected ? COLOR_SELECTED : COLOR_PATH;
+
             if (sampler.isCut(i)) {
-                drawDashed(poseStack, lines, from, to, COLOR_CUT, alpha * 0.8f);
+                drawDashed(poseStack, lines, from, to, color, alpha * 0.6f);
                 continue;
             }
-
-            final float startTime = sampler.segmentStart(i) / travel;
-            final float endTime = (sampler.segmentStart(i) + sampler.keyframe(i).durationTicks()) / travel;
 
             Vec3 previous = from;
             for (int step = 1; step <= CURVE_STEPS; step++) {
                 final float t = step / (float) CURVE_STEPS;
                 final Vec3 current = sampler.positionOnSegment(i, t);
-
-                final float time = Mth.lerp((step - 0.5f) / CURVE_STEPS, startTime, endTime);
-                final float[] color = gradient(time);
 
                 line(poseStack, lines, previous, current, color[0], color[1], color[2], alpha);
                 previous = current;
@@ -476,9 +499,8 @@ public final class EditorPathRenderer {
 
         for (float ticks = TIME_MARK_EVERY_TICKS; ticks < travel; ticks += TIME_MARK_EVERY_TICKS) {
             final Vec3 position = sampler.sample(ticks).position();
-            final float[] color = gradient(ticks / Math.max(1f, travel));
 
-            line(poseStack, lines, position.add(0, -0.07, 0), position.add(0, 0.07, 0), color[0], color[1], color[2], alpha);
+            line(poseStack, lines, position.add(0, -0.07, 0), position.add(0, 0.07, 0), COLOR_PATH[0], COLOR_PATH[1], COLOR_PATH[2], alpha);
         }
 
     }
@@ -494,13 +516,15 @@ public final class EditorPathRenderer {
         final Vec3 inHandle = inHandle(session, selected);
 
         if (outHandle != null) {
-            line(poseStack, lines, keyframe.position, outHandle, COLOR_HANDLE[0], COLOR_HANDLE[1], COLOR_HANDLE[2], alpha * 0.85f);
-            drawDiamond(poseStack, lines, outHandle, COLOR_HANDLE, alpha);
+            final float[] color = colorOf(PickKind.HANDLE_OUT, selected, COLOR_SELECTED);
+            line(poseStack, lines, keyframe.position, outHandle, color[0], color[1], color[2], alpha * 0.6f);
+            drawDiamond(poseStack, lines, outHandle, color, alpha);
         }
 
         if (inHandle != null) {
-            line(poseStack, lines, keyframe.position, inHandle, COLOR_HANDLE[0], COLOR_HANDLE[1], COLOR_HANDLE[2], alpha * 0.85f);
-            drawDiamond(poseStack, lines, inHandle, COLOR_HANDLE, alpha);
+            final float[] color = colorOf(PickKind.HANDLE_IN, selected, COLOR_SELECTED);
+            line(poseStack, lines, keyframe.position, inHandle, color[0], color[1], color[2], alpha * 0.6f);
+            drawDiamond(poseStack, lines, inHandle, color, alpha);
         }
 
     }
@@ -511,7 +535,7 @@ public final class EditorPathRenderer {
         }
 
         final CameraPathSampler.Pose pose = sampler.sample(Math.min(session.scrubTicks, sampler.totalTicks()));
-        drawCameraGizmo(poseStack, lines, pose.position(), pose.yaw(), pose.pitch(), COLOR_GHOST, alpha * 0.7f, 0.55f);
+        drawCameraGizmo(poseStack, lines, pose.position(), pose.yaw(), pose.pitch(), COLOR_PLAYHEAD, alpha, 0.55f);
     }
 
     /**
@@ -591,40 +615,6 @@ public final class EditorPathRenderer {
 
     }
 
-    /**
-     * Floating labels above each camera keyframe
-     */
-    private static void drawLabels(PoseStack poseStack, MultiBufferSource buffers, CameraEditorSession session, Camera camera) {
-        final Font font = Minecraft.getInstance().font;
-
-        for (int i = 0; i < session.keyframeCount(); i++) {
-            final EditorKeyframe keyframe = session.keyframes().get(i);
-            final String text = "#" + (i + 1) + " · " + keyframe.durationTicks + "t";
-            final int color = (i == session.selectedIndex()) ? 0xFFF2CE60 : 0xFFFFFFFF;
-
-            poseStack.pushPose();
-            poseStack.translate(keyframe.position.x, keyframe.position.y + 0.55, keyframe.position.z);
-            poseStack.mulPose(camera.rotation());
-            poseStack.scale(-0.02f, -0.02f, 0.02f);
-
-            font.drawInBatch(text, -font.width(text) / 2f, 0f, color, false, poseStack.last().pose(), buffers, Font.DisplayMode.SEE_THROUGH, 0x40000000, 0xF000F0);
-
-            poseStack.popPose();
-        }
-
-    }
-
-    private static float[] gradient(float time) {
-        final float t = Mth.clamp(time, 0f, 1f);
-
-        return new float[] {
-                Mth.lerp(t, COLOR_START[0], COLOR_END[0]),
-                Mth.lerp(t, COLOR_START[1], COLOR_END[1]),
-                Mth.lerp(t, COLOR_START[2], COLOR_END[2])
-        };
-
-    }
-
     private static void line(PoseStack poseStack, VertexConsumer consumer, Vec3 from, Vec3 to, float r, float g, float b, float a) {
         localLine(poseStack, consumer, (float) from.x, (float) from.y, (float) from.z, (float) to.x, (float) to.y, (float) to.z, r, g, b, a);
     }
@@ -688,7 +678,8 @@ public final class EditorPathRenderer {
             PickKind kind,
             int index,
             Vec3 position,
-            double distanceAlongRay
+            double distanceAlongRay,
+            double miss
     ) {
         ;;
     }

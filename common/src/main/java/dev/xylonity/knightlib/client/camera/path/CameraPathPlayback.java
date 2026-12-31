@@ -7,9 +7,11 @@ import dev.xylonity.knightlib.api.camera.path.impl.CameraPathSampler;
 import dev.xylonity.knightlib.api.camera.path.impl.EffectKeyframe;
 import dev.xylonity.knightlib.api.util.KnightLibEasings;
 import dev.xylonity.knightlib.mixin.CameraAccessor;
+import dev.xylonity.knightlib.mixin.GameRendererAccessor;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
@@ -129,6 +131,11 @@ public final class CameraPathPlayback {
         if (guiHidden) {
             Minecraft.getInstance().options.hideGui = previousHideGui;
             guiHidden = false;
+
+            if (path.returnTicks() <= 0) {
+                snapFov();
+            }
+
         }
 
         blur.close();
@@ -163,6 +170,23 @@ public final class CameraPathPlayback {
         previousHideGui = Minecraft.getInstance().options.hideGui;
         Minecraft.getInstance().options.hideGui = true;
         guiHidden = true;
+
+    }
+
+    public void prepareFov() {
+        if (!path.fromCurrentCamera()) {
+            snapFov();
+        }
+
+    }
+
+    private static void snapFov() {
+        final Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.getCameraEntity() instanceof AbstractClientPlayer player) {
+            final GameRendererAccessor accessor = (GameRendererAccessor) minecraft.gameRenderer;
+            accessor.setFovAccessor(player.getFieldOfViewModifier());
+            accessor.setOldFovAccessor(player.getFieldOfViewModifier());
+        }
 
     }
 

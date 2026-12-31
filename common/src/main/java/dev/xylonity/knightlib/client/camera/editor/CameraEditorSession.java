@@ -1,15 +1,19 @@
 package dev.xylonity.knightlib.client.camera.editor;
 
 import dev.xylonity.knightlib.api.camera.path.impl.CameraEffect;
+import dev.xylonity.knightlib.api.camera.path.impl.CameraKeyframe;
 import dev.xylonity.knightlib.api.camera.path.impl.CameraPath;
 import dev.xylonity.knightlib.api.camera.path.impl.CameraPathSampler;
+import dev.xylonity.knightlib.api.camera.path.impl.EffectKeyframe;
 import dev.xylonity.knightlib.api.camera.path.impl.EffectMode;
 import dev.xylonity.knightlib.api.util.KnightLibEasings;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 
@@ -39,6 +43,14 @@ public final class CameraEditorSession {
 
     public float scrubTicks = 0f;
 
+    public float viewStart = 0f;
+    public float viewSpan = 0f;
+
+    private final Deque<State> undoSteps = new ArrayDeque<>();
+    private final Deque<State> redoSteps = new ArrayDeque<>();
+
+    private State recorded = capture();
+
     @Nullable
     private CameraPathSampler cachedSampler;
     private boolean dirty = true;
@@ -66,6 +78,11 @@ public final class CameraEditorSession {
 
     public void select(int index) {
         selected = Mth.clamp(index, keyframes.isEmpty() ? -1 : 0, keyframes.size() - 1);
+        selectedEffect = null;
+    }
+
+    public void deselect() {
+        selected = -1;
         selectedEffect = null;
     }
 
@@ -111,6 +128,38 @@ public final class CameraEditorSession {
 
         keyframes.set(selected, keyframes.set(target, keyframes.get(selected)));
         selected = target;
+
+        markDirty();
+    }
+
+    public boolean canChain(int index) {
+        return index >= (fromCurrentCamera ? 1 : 2);
+    }
+
+    public boolean isChained(int index) {
+        return canChain(index) && keyframes.get(index).chained && keyframes.get(index).durationTicks > 0 && keyframes.get(index - 1).durationTicks > 0;
+    }
+
+    private int chainStart(int index) {
+        int start = index;
+        while (isChained(start)) {
+            start--;
+        }
+
+        return start;
+    }
+
+    public KnightLibEasings easingOf(int index) {
+        return keyframes.get(chainStart(index)).easing;
+    }
+
+    public void setEasing(int index, KnightLibEasings easing) {
+        int i = chainStart(index);
+        do {
+            keyframes.get(i).easing = easing;
+            i++;
+        }
+        while (i < keyframes.size() && isChained(i));
 
         markDirty();
     }
@@ -184,9 +233,86 @@ public final class CameraEditorSession {
         selected = -1;
         selectedEffect = null;
         scrubTicks = 0f;
+        viewSpan = 0f;
+        viewStart = 0f;
         endTicks = -1;
 
         markDirty();
+    }
+
+    public void recordChanges() {
+        final State current = capture();
+        if (current.equals(recorded)) {
+            return;
+        }
+
+        undoSteps.push(recorded);
+        if (undoSteps.size() > 100) {
+            undoSteps.removeLast();
+        }
+
+        redoSteps.clear();
+        recorded = current;
+    }
+
+    public boolean canUndo() {
+        return !undoSteps.isEmpty();
+    }
+
+    public boolean canRedo() {
+        return !redoSteps.isEmpty();
+    }
+
+    public void undo() {
+        recordChanges();
+        restore(undoSteps, redoSteps);
+    }
+
+    public void redo() {
+        recordChanges();
+        restore(redoSteps, undoSteps);
+    }
+
+    private void restore(Deque<State> from, Deque<State> to) {
+        if (from.isEmpty()) {
+            return;
+        }
+
+        to.push(recorded);
+        recorded = from.pop();
+
+        final int effectIndex = effects.indexOf(selectedEffect);
+
+        keyframes.clear();
+        for (int i = 0; i < recorded.keyframes().size(); i++) {
+            keyframes.add(new EditorKeyframe(recorded.keyframes().get(i), recorded.linkedHandles().get(i)));
+        }
+
+        effects.clear();
+        for (final EffectKeyframe effect : recorded.effects()) {
+            effects.add(new EditorEffect(effect.effect(), effect.startTick(), effect.endTick(), effect.mode()));
+        }
+
+        fromCurrentCamera = recorded.fromCurrentCamera();
+        smoothPosition = recorded.smoothPosition();
+        letterbox = recorded.letterbox();
+        returnToPlayer = recorded.returnToPlayer();
+        endTicks = recorded.endTicks();
+
+        selected = Math.min(selected, keyframes.size() - 1);
+        selectedEffect = effectIndex >= 0 && effectIndex < effects.size() ? effects.get(effectIndex) : null;
+
+        markDirty();
+    }
+
+    private State capture() {
+        return new State(
+                keyframes.stream().map(EditorKeyframe::toImmutable).toList(),
+                keyframes.stream().map(keyframe -> keyframe.linkedHandles).toList(),
+                effects.stream().map(EditorEffect::toImmutable).toList(),
+                fromCurrentCamera, smoothPosition, letterbox, returnToPlayer, endTicks
+        );
+
     }
 
     /**
@@ -227,10 +353,11 @@ public final class CameraEditorSession {
 
         builder.holdTicks(holdTicks());
 
-        for (final EditorKeyframe keyframe : keyframes) {
+        for (int i = 0; i < keyframes.size(); i++) {
+            final EditorKeyframe keyframe = keyframes.get(i);
             builder.keyframe(keyframe.position, keyframe.yaw, keyframe.pitch, keyframe.durationTicks, keyframe.easing);
 
-            if (keyframe.chained) {
+            if (isChained(i)) {
                 builder.chained();
             }
 
@@ -257,7 +384,8 @@ public final class CameraEditorSession {
             codeString.append("        .fromCurrentCamera()\n");
         }
 
-        for (final EditorKeyframe keyframe : keyframes) {
+        for (int i = 0; i < keyframes.size(); i++) {
+            final EditorKeyframe keyframe = keyframes.get(i);
             if (keyframe.durationTicks == 0) {
                 codeString.append(String.format(Locale.ROOT, "        .cut(new Vec3(%.2f, %.2f, %.2f), %.1ff, %.1ff)%n",
                         keyframe.position.x, keyframe.position.y, keyframe.position.z, keyframe.yaw, keyframe.pitch));
@@ -267,7 +395,7 @@ public final class CameraEditorSession {
                         keyframe.position.x, keyframe.position.y, keyframe.position.z, keyframe.yaw, keyframe.pitch, keyframe.durationTicks, keyframe.easing.name()));
             }
 
-            if (keyframe.chained) {
+            if (isChained(i)) {
                 codeString.append("        .chained()\n");
             }
 
@@ -311,6 +439,19 @@ public final class CameraEditorSession {
         }
 
         return String.format(Locale.ROOT, "new Vec3(%.2f, %.2f, %.2f)", tangent.x, tangent.y, tangent.z);
+    }
+
+    private record State(
+            List<CameraKeyframe> keyframes,
+            List<Boolean> linkedHandles,
+            List<EffectKeyframe> effects,
+            boolean fromCurrentCamera,
+            boolean smoothPosition,
+            boolean letterbox,
+            boolean returnToPlayer,
+            int endTicks
+    ) {
+        ;;
     }
 
 }

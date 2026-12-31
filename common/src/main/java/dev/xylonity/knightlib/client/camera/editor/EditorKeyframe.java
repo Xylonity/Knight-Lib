@@ -16,7 +16,7 @@ public final class EditorKeyframe {
 
     public int durationTicks;
     public KnightLibEasings easing;
-    public boolean chained = false;
+    public boolean chained = true;
 
     @Nullable
     public Vec3 inTangent;
@@ -30,6 +30,14 @@ public final class EditorKeyframe {
         this.pitch = pitch;
         this.durationTicks = durationTicks;
         this.easing = easing;
+    }
+
+    public EditorKeyframe(CameraKeyframe keyframe, boolean linkedHandles) {
+        this(keyframe.position(), keyframe.yaw(), keyframe.pitch(), keyframe.durationTicks(), keyframe.easing());
+        this.chained = keyframe.chained();
+        this.inTangent = keyframe.inTangent();
+        this.outTangent = keyframe.outTangent();
+        this.linkedHandles = linkedHandles;
     }
 
     public boolean hasCustomTangents() {
