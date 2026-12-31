@@ -38,6 +38,8 @@ public class KnightLib {
         KnightLibBlockEntities.BLOCK_ENTITIES.init();
         KnightLibRecipeTypes.RECIPE_TYPES.init();
         KnightLibRecipeSerializers.RECIPE_SERIALIZERS.init();
+
+        KnightLibAttachments.init();
     }
 
     public static ResourceLocation of(String path) {

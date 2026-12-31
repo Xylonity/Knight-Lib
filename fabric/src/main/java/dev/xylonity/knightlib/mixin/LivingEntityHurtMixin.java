@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 @Mixin(LivingEntity.class)
 public class LivingEntityHurtMixin {
 
-    @ModifyVariable(method = "hurt", at = @At("HEAD"), argsOnly = true)
+    @ModifyVariable(method = "hurt", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;isSleeping()Z", ordinal = 0), argsOnly = true)
     private float knightlib$onHurt(float amount, DamageSource source) {
         final LivingEntity self = (LivingEntity) (Object) this;
         if (self.level().isClientSide) {

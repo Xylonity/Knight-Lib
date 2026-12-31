@@ -1,10 +1,8 @@
 package dev.xylonity.knightlib.client.screen.camera;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import dev.xylonity.knightlib.api.camera.path.impl.CameraEffect;
 import dev.xylonity.knightlib.api.camera.path.impl.CameraPathSampler;
 import dev.xylonity.knightlib.api.camera.path.impl.EffectMode;
-import dev.xylonity.knightlib.api.util.KnightLibEasings;
 import dev.xylonity.knightlib.api.util.KnightLibMath;
 import dev.xylonity.knightlib.client.camera.editor.CameraEditorSession;
 import dev.xylonity.knightlib.client.camera.editor.CameraPathEditor;
@@ -13,110 +11,73 @@ import dev.xylonity.knightlib.client.camera.editor.EditorFreeCamera;
 import dev.xylonity.knightlib.client.camera.editor.EditorKeyframe;
 import dev.xylonity.knightlib.client.camera.editor.EditorPathRenderer;
 import dev.xylonity.knightlib.client.event.KnightLibClientEvents;
-import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
-import java.util.function.Consumer;
+
+import static dev.xylonity.knightlib.client.screen.camera.CameraEditorWidgets.*;
+import static dev.xylonity.knightlib.client.screen.config.KnightLibConfigScreen.*;
 
 /**
  * The campath editor screen
  */
 public class CameraEditorScreen extends Screen {
 
-    private static final int COLOR_PANEL_TOP = 0xE0141826;
-    private static final int COLOR_PANEL_BOTTOM = 0xEE0A0C12;
-    private static final int COLOR_BORDER = 0xFF2E3442;
-    private static final int COLOR_EDGE_ACCENT = 0x59E8C04A;
-    private static final int COLOR_SHADOW = 0x50000000;
-    private static final int COLOR_SECTION = 0xFF8A93A0;
-    private static final int COLOR_ACCENT = 0xFFE8C04A;
-    private static final int COLOR_ACCENT_GLOW = 0x48E8C04A;
-    private static final int COLOR_CURVE_BG = 0xE0090A0F;
-    private static final int COLOR_CURVE_GRID = 0x1CFFFFFF;
-    private static final int COLOR_CURVE_FILL = 0x2EE8C04A;
-    private static final int COLOR_SEPARATOR = 0xFF252B38;
-    private static final int COLOR_HINT_KEY = 0xFFD9DDE7;
-    private static final int COLOR_HINT_DOT = 0xFF4C5464;
+    private static final int MARGIN = 6;
+    private static final int TOOLBAR_HEIGHT = 16;
+    private static final int TOGGLE_WIDTH = 28;
 
-    private static final int COLOR_TIMELINE_RULER = 0xFF6A7284;
-    private static final int COLOR_TIMELINE_RULER_MINOR = 0xFF3A404E;
-    private static final int COLOR_TIMELINE_GRID = 0x10FFFFFF;
-    private static final int COLOR_TIMELINE_HOLD = 0x26FFFFFF;
-    private static final int COLOR_TIMELINE_HEADROOM = 0x5E000000;
-    private static final int COLOR_TIMELINE_PLAYHEAD = 0xFF59FFC0;
-    private static final int COLOR_TIMELINE_PLAYHEAD_GLOW = 0x2459FFC0;
-    private static final int COLOR_END_MARKER = 0xFFFF9040;
-    private static final int COLOR_END_MARKER_GLOW = 0x24FF9040;
-    private static final int COLOR_TRACK_ALT = 0x12FFFFFF;
-    private static final int COLOR_CHAIN = 0xFF59FFC0;
-    private static final int COLOR_KEY_DIAMOND = 0xFFDDE2EC;
-    private static final int COLOR_KEY_DIAMOND_SELECTED = 0xFFE8C04A;
-    private static final int COLOR_KEY_DIAMOND_HOVER = 0xFFFFFFFF;
-    private static final int COLOR_KEY_DIAMOND_HOVER_GLOW = 0x2EFFFFFF;
+    private static final String HELP = String.join("\n",
+            "Right click\tlook around",
+            "WASD, Space, Shift\tfly (faster with Ctrl)",
+            "Scroll\tfly speed, zoom over the timeline",
+            "F\tadd a keyframe where you are",
+            "Left, Right\tselect another keyframe",
+            "Ctrl+Left, Right\tmove it along the path",
+            "C\tchain with the previous keyframe",
+            "V\tlook through the path",
+            "Del\tdelete the selection",
+            "Ctrl+Z, Ctrl+Y\tundo and redo",
+            "Shift+drag a keyframe\tpush the ones after it",
+            "Alt+drag a handle\tunlink both handles"
+    );
 
-    private static final int TOOLBAR_HEIGHT = 24;
-    private static final int WIDGET_HEIGHT = 16;
-    private static final int RULER_HEIGHT = 12;
-    private static final int CAM_TRACK_HEIGHT = 18;
-    private static final int EFFECT_TRACK_HEIGHT = 12;
-    private static final int LABEL_WIDTH = 30;
-    private static final int DIAMOND_RADIUS = 4;
+    private final CameraEditorSession session = CameraPathEditor.session();
+    private final CameraTimeline timeline = new CameraTimeline(session, this::selectionChanged);
 
-    // Mapped range past the end flag, so it can always be dragged further right to extend the path
-    private static final float TIMELINE_HEADROOM = 1.15f;
+    private int dockTop;
+    private int timeX;
+    private int panelLeft;
+    private int panelRight;
+    private int panelBottom;
+    private int rowHeight;
+    private int nextRowY;
 
-    private static final KnightLibEasings[] EASINGS = KnightLibEasings.values();
-    private static final CameraEffect[] EFFECT_TRACKS = { CameraEffect.FADE, CameraEffect.BLUR, CameraEffect.LETTERBOX };
-    private static final String[] EFFECT_TRACK_LABELS = { "FADE", "BLUR", "BARS" };
-    private static final int[] EFFECT_TRACK_LABEL_COLORS = { 0xFFA9AFBD, 0xFF6E93D6, 0xFF9A74D8 };
-
-    private final CameraEditorSession session;
-
-    // Timeline
-    private int blockLeft;
-    private int blockRight;
-    private int blockTop;
-    private int blockBottom;
-    private int stripX;
-    private int stripWidth;
-    private int toolbarY;
-    private int rulerY;
-    private int camTrackY;
-    private int effectTracksY;
-    private int inspectorTop;
-
-    private int curveX;
-    private int curveY;
-    private int curveWidth;
-    private int curveHeight;
-
-    // Timeline drag state
-    private boolean draggingPlayhead = false;
-    private boolean draggingEnd = false;
-    private int draggingKeyIndex = -1;
-    private float frozenTotal = 0f;
-
-    private enum EffectDrag { MOVE, START, END }
+    private String panelTitle = "";
+    private final List<Label> labels = new ArrayList<>();
+    private final List<Tip> tips = new ArrayList<>();
 
     @Nullable
-    private EditorEffect draggingEffect;
-    private EffectDrag effectDragMode = EffectDrag.MOVE;
-    private float effectGrabOffset = 0f;
+    private EasingPicker picker;
 
-    // Double click detection on effect tracks
-    private long lastClickMillis = 0;
-    private int lastClickTrack = -1;
-    private double lastClickX = 0;
+    @Nullable
+    private Tip hoveredTip;
+    private long tipHoveredAt = 0L;
+    private long copiedAt = 0L;
+    private long speedChangedAt = 0L;
 
     // Viewport drag state
     @Nullable
@@ -139,11 +100,6 @@ public class CameraEditorScreen extends Screen {
     private double lookStartX;
     private double lookStartY;
 
-    // Controls card collapse state
-    private static boolean hintsCollapsed = false;
-    private int hintsPanelWidth;
-    private int hintsPanelHeight;
-
     private boolean keyForward;
     private boolean keyBack;
     private boolean keyLeft;
@@ -151,237 +107,339 @@ public class CameraEditorScreen extends Screen {
     private boolean keyUp;
     private boolean keyDown;
 
-    // Thin vertical lines between toolbar groups
-    private final List<Integer> toolbarSeparators = new ArrayList<>();
-
     public CameraEditorScreen() {
         super(Component.literal("Camera Path Editor"));
-        this.session = CameraPathEditor.session();
+        resetFrameClock();
     }
 
     @Override
     protected void init() {
-        blockLeft = 6;
-        blockRight = width - 6;
-        blockBottom = height - 6;
-        blockTop = blockBottom - (TOOLBAR_HEIGHT + RULER_HEIGHT + CAM_TRACK_HEIGHT + EFFECT_TRACK_HEIGHT * EFFECT_TRACKS.length + 4);
+        labels.clear();
+        tips.clear();
+        picker = null;
 
-        stripX = blockLeft + LABEL_WIDTH + 4;
-        stripWidth = blockRight - 6 - stripX;
+        dockTop = height - (TOOLBAR_HEIGHT + CameraTimeline.HEIGHT + 13);
+        panelRight = width - MARGIN;
+        panelLeft = panelRight - 164;
+        rowHeight = Mth.clamp((dockTop - MARGIN * 2 - 5) / 8, 13, 17);
 
-        toolbarY = blockTop + 4;
-        rulerY = toolbarY + WIDGET_HEIGHT + 4;
-        camTrackY = rulerY + RULER_HEIGHT;
-        effectTracksY = camTrackY + CAM_TRACK_HEIGHT;
+        timeline.setBounds(MARGIN, dockTop + TOOLBAR_HEIGHT + 8, width - MARGIN * 2);
 
         initToolbar();
-        initInspector();
+        initPanel();
     }
 
     private void initToolbar() {
-        toolbarSeparators.clear();
+        final int y = dockTop + 4;
 
-        int x = blockLeft + 6;
-        final int y = toolbarY;
+        int x = MARGIN;
+        add(new EditorButton(x, y, 46, TOOLBAR_HEIGHT, ICON_PLAY, "Play", CameraPathEditor::preview).primary().enabledWhen(() -> !session.isEmpty()), "Play the path" + shortcut(KnightLibClientEvents.campathPreviewKey()));
+        x += 50;
+        add(new EditorButton(x, y, 68, TOOLBAR_HEIGHT, ICON_PLUS, "Keyframe", this::addKeyframeAtView), "Add a keyframe where you are (F)");
+        x += 78;
+        add(new EditorButton(x, y, 18, TOOLBAR_HEIGHT, ICON_UNDO, "", this::undo).enabledWhen(session::canUndo), "Undo (Ctrl+Z)");
+        x += 20;
+        add(new EditorButton(x, y, 18, TOOLBAR_HEIGHT, ICON_REDO, "", this::redo).enabledWhen(session::canRedo), "Redo (Ctrl+Y)");
+        timeX = x + 28;
 
-        addRenderableWidget(new CameraEditorWidgets.FlatButton(x, y, 44, WIDGET_HEIGHT, Component.literal("+ Key"), CameraEditorWidgets.Style.NORMAL, this::addKeyframeAtView));
-        x += 48;
-
-        addRenderableWidget(new CameraEditorWidgets.FlatButton(x, y, 44, WIDGET_HEIGHT, Component.literal("▶ Play"), CameraEditorWidgets.Style.PRIMARY, CameraPathEditor::preview));
-        x += 48;
-
-        addRenderableWidget(new CameraEditorWidgets.FlatButton(x, y, 48, WIDGET_HEIGHT, Component.literal("Export"), CameraEditorWidgets.Style.NORMAL, this::exportCode));
-        x += 54;
-
-        toolbarSeparators.add(x);
-        x += 7;
-
-        // Smooth curve between keyframes
-        x = addToolbarToggle(x, "Curve", session.smoothPosition, value -> {
-            session.smoothPosition = value;
-            session.markDirty();
-        });
-
-        // Smooth blend in from the player camera when the path starts
-        x = addToolbarToggle(x, "Cam", session.fromCurrentCamera, value -> session.fromCurrentCamera = value);
-
-        // Letterbox
-        x = addToolbarToggle(x, "Bars", session.letterbox, value -> session.letterbox = value);
-
-        // Smooth blend back to the player camera when the path ends
-        addToolbarToggle(x, "Ret", session.returnToPlayer, value -> session.returnToPlayer = value);
-
-        // Destructive
-        addRenderableWidget(new CameraEditorWidgets.FlatButton(blockRight - 6 - 18, y, 18, WIDGET_HEIGHT, Component.literal("×"), CameraEditorWidgets.Style.DANGER, CameraPathEditor::close));
-        addRenderableWidget(new CameraEditorWidgets.FlatButton(blockRight - 6 - 18 - 4 - 42, y, 42, WIDGET_HEIGHT, Component.literal("Clear"), CameraEditorWidgets.Style.DANGER, () -> {
-            session.clear();
-            rebuildWidgets();
-        }));
+        x = width - MARGIN - 16;
+        add(new EditorButton(x, y, 16, TOOLBAR_HEIGHT, null, "?", () -> { ;; }), HELP);
+        x -= 66;
+        add(new EditorButton(x, y, 62, TOOLBAR_HEIGHT, null, "Copy code", this::copyCode).enabledWhen(() -> !session.isEmpty()), "Copy the code that builds this path");
+        x -= 24;
+        add(new EditorButton(x, y, 20, TOOLBAR_HEIGHT, ICON_EYE, "", this::toggleLookThrough).enabledWhen(() -> !session.isEmpty()).selectedWhen(CameraPathEditor::isLookingThrough), "Look through the path at the playhead (V)");
     }
 
-    private int addToolbarToggle(int x, String label, boolean initial, Consumer<Boolean> onChange) {
-        final int width = CameraEditorWidgets.FlatToggle.widthFor(font, label);
-        addRenderableWidget(new CameraEditorWidgets.FlatToggle(x, toolbarY, width, WIDGET_HEIGHT, Component.literal(label), initial, onChange));
-
-        return x + width + 4;
-    }
-
-    /**
-     * The context above the timeline
-     */
-    private void initInspector() {
-        curveWidth = 0;
+    private void initPanel() {
+        nextRowY = MARGIN + 4;
 
         final EditorKeyframe keyframe = session.selectedKeyframe();
         final EditorEffect effect = session.selectedEffect();
-
         if (keyframe != null) {
-            final int rowTwoY = blockTop - 22;
-            final int rowOneY = rowTwoY - 20;
-            inspectorTop = rowOneY - 6;
-
-            int x = stripX;
-
-            // Row 1
-            addRenderableWidget(new CameraEditorWidgets.FlatButton(x, rowOneY, 14, WIDGET_HEIGHT, Component.literal("<"), CameraEditorWidgets.Style.NORMAL, () -> cycleEasing(-1)));
-            curveX = x + 16;
-            curveY = rowOneY;
-            curveWidth = 56;
-            curveHeight = WIDGET_HEIGHT;
-            addRenderableWidget(new CameraEditorWidgets.FlatButton(x + 74, rowOneY, 14, WIDGET_HEIGHT, Component.literal(">"), CameraEditorWidgets.Style.NORMAL, () -> cycleEasing(1)));
-            x += 92;
-
-            addRenderableWidget(new CameraEditorWidgets.FlatSlider(x, rowOneY, 92, WIDGET_HEIGHT, "Travel", 0, 200, keyframe.durationTicks, value -> {
-                keyframe.durationTicks = value;
-                session.markDirty();
-            }, " (0 = cut)"));
-            x += 96;
-
-            final CameraEditorWidgets.FlatToggle chain = new CameraEditorWidgets.FlatToggle(x, rowOneY, CameraEditorWidgets.FlatToggle.widthFor(font, "Chain"), WIDGET_HEIGHT, Component.literal("Chain"), keyframe.chained, value -> {
-                keyframe.chained = value;
-                session.markDirty();
-            });
-            chain.active = session.selectedIndex() >= 2;
-            addRenderableWidget(chain);
-
-            // Row 2
-            x = stripX;
-
-            addRenderableWidget(new CameraEditorWidgets.FlatButton(x, rowTwoY, 50, WIDGET_HEIGHT, Component.literal("Set view"), CameraEditorWidgets.Style.NORMAL, () -> {
-                keyframe.position = freeCamera().position();
-                keyframe.yaw = freeCamera().yaw();
-                keyframe.pitch = freeCamera().pitch();
-                session.markDirty();
-            }));
-            x += 52;
-
-            addRenderableWidget(new CameraEditorWidgets.FlatButton(x, rowTwoY, 36, WIDGET_HEIGHT, Component.literal("Go to"), CameraEditorWidgets.Style.NORMAL, () -> {
-                freeCamera().moveTo(keyframe.position.add(keyframe.position.subtract(freeCamera().position()).normalize().scale(-2.5)));
-                freeCamera().setRotation(keyframe.yaw, keyframe.pitch);
-            }));
-            x += 38;
-
-            addRenderableWidget(new CameraEditorWidgets.FlatButton(x, rowTwoY, 16, WIDGET_HEIGHT, Component.literal("«"), CameraEditorWidgets.Style.NORMAL, () -> {
-                session.moveSelected(-1);
-                rebuildWidgets();
-            }));
-            x += 18;
-            addRenderableWidget(new CameraEditorWidgets.FlatButton(x, rowTwoY, 16, WIDGET_HEIGHT, Component.literal("»"), CameraEditorWidgets.Style.NORMAL, () -> {
-                session.moveSelected(1);
-                rebuildWidgets();
-            }));
-            x += 20;
-
-            addRenderableWidget(new CameraEditorWidgets.FlatButton(x, rowTwoY, 62, WIDGET_HEIGHT, Component.literal("Reset tang."), CameraEditorWidgets.Style.NORMAL, () -> {
-                keyframe.resetTangents();
-                session.markDirty();
-            }));
-            x += 64;
-
-            addRenderableWidget(new CameraEditorWidgets.FlatToggle(x, rowTwoY, CameraEditorWidgets.FlatToggle.widthFor(font, "Link"), WIDGET_HEIGHT, Component.literal("Link"), keyframe.linkedHandles, value -> keyframe.linkedHandles = value));
-            x += CameraEditorWidgets.FlatToggle.widthFor(font, "Link") + 4;
-
-            addRenderableWidget(new CameraEditorWidgets.FlatButton(x, rowTwoY, 44, WIDGET_HEIGHT, Component.literal("Delete"), CameraEditorWidgets.Style.DANGER, () -> {
-                session.removeSelected();
-                rebuildWidgets();
-            }));
+            initKeyframePanel(keyframe);
         }
         else if (effect != null) {
-            final int rowY = blockTop - 22;
-            inspectorTop = rowY - 6;
-
-            int x = stripX;
-
-            // Cycles through the effect window modes (in/out/full/hold)
-            addRenderableWidget(new CameraEditorWidgets.FlatButton(x, rowY, 120, WIDGET_HEIGHT, Component.literal(modeLabel(effect.effect, effect.mode)), CameraEditorWidgets.Style.NORMAL, () -> {
-                effect.mode = EffectMode.values()[(effect.mode.ordinal() + 1) % EffectMode.values().length];
-                rebuildWidgets();
-            }));
-            x += 124;
-
-            addRenderableWidget(new CameraEditorWidgets.FlatButton(x, rowY, 44, WIDGET_HEIGHT, Component.literal("Delete"), CameraEditorWidgets.Style.DANGER, () -> {
-                session.removeSelected();
-                rebuildWidgets();
-            }));
+            initEffectPanel(effect);
         }
         else {
-            inspectorTop = blockTop;
+            initPathPanel();
         }
 
+        panelBottom = nextRowY + 1;
+    }
+
+    private void initKeyframePanel(EditorKeyframe keyframe) {
+        final int index = session.selectedIndex();
+        final int left = panelLeft + 6;
+        final int right = panelRight - 6;
+        final int control = rowHeight - 3;
+
+        panelTitle = "Keyframe " + (index + 1) + " of " + session.keyframeCount();
+
+        int y = nextRow();
+        add(new EditorButton(right - 30, y, 14, control, ICON_CHEVRON_LEFT, "", () -> selectNext(-1)).enabledWhen(() -> index > 0), "Previous keyframe (Left)");
+        add(new EditorButton(right - 14, y, 14, control, ICON_CHEVRON_RIGHT, "", () -> selectNext(1)).enabledWhen(() -> index < session.keyframeCount() - 1), "Next keyframe (Right)");
+
+        final boolean traveled = index > 0 || session.fromCurrentCamera;
+        y = labeledRow("Duration", "Ticks it takes to get here from the previous keyframe, 0 cuts straight to it", traveled);
+        add(new NumberField(right - 66, y, 66, control, 1.0, () -> keyframe.durationTicks, value -> {
+            keyframe.durationTicks = (int) value;
+            session.markDirty();
+        }).range(0, 100000).suffix(" ticks")).active = traveled;
+
+        y = nextRow();
+        add(new EasingButton(left, y, right - left, control, () -> session.easingOf(index), () -> openPicker(index)), "How the camera speeds up and slows down on its way here, chained keyframes share it");
+
+        final boolean chainable = session.canChain(index);
+        y = labeledRow("Chain with previous", "Goes through the previous keyframe without slowing down (C)", chainable);
+        add(new EditorToggle(right - TOGGLE_WIDTH, y, TOGGLE_WIDTH, control, chainable && keyframe.chained, value -> {
+            keyframe.chained = value;
+            session.markDirty();
+        })).active = chainable;
+
+        y = nextRow();
+        final int third = (right - left - 4) / 3;
+        add(new NumberField(left, y, third, control, 0.05, () -> keyframe.position.x, value -> move(keyframe, new Vec3(value, keyframe.position.y, keyframe.position.z))).prefix("X", 0xF0565E));
+        add(new NumberField(left + third + 2, y, third, control, 0.05, () -> keyframe.position.y, value -> move(keyframe, new Vec3(keyframe.position.x, value, keyframe.position.z))).prefix("Y", 0x74DC68));
+        add(new NumberField(right - third, y, third, control, 0.05, () -> keyframe.position.z, value -> move(keyframe, new Vec3(keyframe.position.x, keyframe.position.y, value))).prefix("Z", 0x6A98FA));
+
+        y = nextRow();
+        final int half = (right - left - 2) / 2;
+        add(new NumberField(left, y, half, control, 0.5, () -> keyframe.yaw, value -> {
+            keyframe.yaw = Mth.wrapDegrees((float) value);
+            session.markDirty();
+        }).prefix("Yaw", TEXT_MUTED));
+        add(new NumberField(right - half, y, half, control, 0.5, () -> keyframe.pitch, value -> {
+            keyframe.pitch = (float) value;
+            session.markDirty();
+        }).range(-90, 90).prefix("Pitch", TEXT_MUTED));
+
+        y = labeledRow("Link handles", "Dragging a handle of the curve moves the other one too", session.smoothPosition);
+        add(new EditorButton(right - TOGGLE_WIDTH - 36, y, 34, control, null, "Reset", () -> {
+            keyframe.resetTangents();
+            session.markDirty();
+        }).enabledWhen(() -> session.smoothPosition && keyframe.hasCustomTangents()), "Go back to the automatic curve");
+        add(new EditorToggle(right - TOGGLE_WIDTH, y, TOGGLE_WIDTH, control, keyframe.linkedHandles, value -> keyframe.linkedHandles = value)).active = session.smoothPosition;
+
+        y = nextRow();
+        add(new EditorButton(left, y, 72, control, null, "Set to view", () -> {
+            CameraPathEditor.stopLookingThrough();
+            keyframe.yaw = freeCamera().yaw();
+            keyframe.pitch = freeCamera().pitch();
+            move(keyframe, freeCamera().position());
+        }), "Move this keyframe to where you are");
+        add(new EditorButton(left + 74, y, 56, control, null, "Go to", () -> {
+            CameraPathEditor.stopLookingThrough();
+            freeCamera().moveTo(keyframe.position.subtract(Vec3.directionFromRotation(keyframe.pitch, keyframe.yaw).scale(3.0)));
+            freeCamera().setRotation(keyframe.yaw, keyframe.pitch);
+        }), "Fly right behind this keyframe");
+        add(new EditorButton(right - 20, y, 20, control, ICON_TRASH, "", this::removeSelected), "Delete (Del)");
+    }
+
+    private void initEffectPanel(EditorEffect effect) {
+        final int left = panelLeft + 6;
+        final int right = panelRight - 6;
+        final int half = (right - left - 2) / 2;
+        final int control = rowHeight - 3;
+
+        panelTitle = switch (effect.effect) {
+            case FADE -> "Fade to black";
+            case BLUR -> "Blur";
+            case LETTERBOX -> "Black bars";
+        };
+
+        int y = nextRow();
+        add(new EditorButton(right - 20, y, 20, control, ICON_TRASH, "", this::removeSelected), "Delete (Del)");
+
+        y = nextRow();
+        add(new NumberField(left, y, half, control, 1.0, () -> effect.start, value -> effect.start = Math.min((int) value, effect.end - 1)).range(0, 100000).prefix("Start", TEXT_MUTED));
+        add(new NumberField(right - half, y, half, control, 1.0, () -> effect.end, value -> effect.end = Math.max((int) value, effect.start + 1)).range(1, 100000).prefix("End", TEXT_MUTED));
+
+        y = nextRow();
+        final String[] modes = Arrays.stream(EffectMode.values()).map(mode -> prettify(mode.name())).toArray(String[]::new);
+        add(new Segments(left, y, right - left, control, modes, () -> effect.mode.ordinal(), index -> effect.mode = EffectMode.values()[index]),
+                "In\tstarts at full strength and goes away\nOut\tbuilds up\nFull\tbuilds up and goes away\nHold\tfull strength all the time");
+    }
+
+    private void initPathPanel() {
+        final int right = panelRight - 6;
+        final int control = rowHeight - 3;
+        final boolean placed = !session.isEmpty();
+
+        panelTitle = "Path";
+
+        int y = nextRow();
+        add(new EditorButton(right - 38, y, 38, control, null, "Clear", () -> {
+            CameraPathEditor.stopLookingThrough();
+            session.clear();
+            selectionChanged();
+        }).enabledWhen(() -> !session.isEmpty()), "Delete everything");
+
+        y = labeledRow("Smooth curve", "Curves through the keyframes instead of going straight from one to the next", true);
+        add(new EditorToggle(right - TOGGLE_WIDTH, y, TOGGLE_WIDTH, control, session.smoothPosition, value -> {
+            session.smoothPosition = value;
+            session.markDirty();
+        }));
+
+        y = labeledRow("Start from the player", "Travels from the view of the player to the first keyframe", true);
+        add(new EditorToggle(right - TOGGLE_WIDTH, y, TOGGLE_WIDTH, control, session.fromCurrentCamera, value -> session.fromCurrentCamera = value));
+
+        y = labeledRow("Return to the player", "Travels back to the view of the player at the end", true);
+        add(new EditorToggle(right - TOGGLE_WIDTH, y, TOGGLE_WIDTH, control, session.returnToPlayer, value -> session.returnToPlayer = value));
+
+        y = labeledRow("Black bars", "Cinematic bars during the whole path", true);
+        add(new EditorToggle(right - TOGGLE_WIDTH, y, TOGGLE_WIDTH, control, session.letterbox, value -> session.letterbox = value));
+
+        y = labeledRow("Wait at the end", "Ticks the camera rests on the last keyframe, like dragging the end of the timeline", placed);
+        add(new NumberField(right - 58, y, 58, control, 1.0, session::holdTicks, value -> session.setEndTicks(session.travelTicks() + (int) value)).range(0, 100000).suffix(" ticks")).active = placed;
+    }
+
+    private int nextRow() {
+        final int y = nextRowY;
+        nextRowY += rowHeight;
+        return y;
+    }
+
+    private int labeledRow(String text, String tip, boolean active) {
+        final int y = nextRow();
+        labels.add(new Label(text, y, active));
+        tips.add(new Tip(panelLeft + 1, y, panelRight - 1, y + rowHeight, tip));
+        return y;
+    }
+
+    private <T extends AbstractWidget> T add(T widget) {
+        return addRenderableWidget(widget);
+    }
+
+    private void add(AbstractWidget widget, String tip) {
+        addRenderableWidget(widget);
+
+        tips.add(0, new Tip(widget.getX(), widget.getY(), widget.getX() + widget.getWidth(), widget.getY() + widget.getHeight(), tip));
+    }
+
+    private static String shortcut(@Nullable KeyMapping key) {
+        return key == null ? "" : " (" + key.getTranslatedKeyMessage().getString() + ")";
+    }
+
+    private boolean isOverPanel(double mouseX, double mouseY) {
+        return mouseX >= panelLeft && mouseX < panelRight && mouseY >= MARGIN && mouseY < panelBottom;
+    }
+
+    private boolean isOverViewport(double mouseX, double mouseY) {
+        return mouseY < dockTop && !isOverPanel(mouseX, mouseY);
+    }
+
+    private void openPicker(int index) {
+        picker = new EasingPicker(panelLeft - 4, MARGIN, () -> session.easingOf(index), easing -> session.setEasing(index, easing));
+    }
+
+    private void move(EditorKeyframe keyframe, Vec3 position) {
+        keyframe.position = position;
+        session.markDirty();
+    }
+
+    private void selectionChanged() {
+        if (CameraPathEditor.isLookingThrough() && session.selectedKeyframe() != null) {
+            session.scrubTicks = timeline.seenAt(session.selectedIndex());
+        }
+
+        rebuildWidgets();
+    }
+
+    private void selectNext(int direction) {
+        final int from = session.selectedIndex() < 0 && direction < 0 ? session.keyframeCount() : session.selectedIndex();
+        session.select(from + direction);
+        selectionChanged();
+    }
+
+    private void removeSelected() {
+        session.removeSelected();
+        selectionChanged();
+    }
+
+    private void undo() {
+        session.undo();
+        selectionChanged();
+    }
+
+    private void redo() {
+        session.redo();
+        selectionChanged();
+    }
+
+    private void addKeyframeAtView() {
+        CameraPathEditor.stopLookingThrough();
+        session.addKeyframe(freeCamera().position(), freeCamera().yaw(), freeCamera().pitch());
+        selectionChanged();
+    }
+
+    private void toggleLookThrough() {
+        if (CameraPathEditor.isLookingThrough()) {
+            CameraPathEditor.stopLookingThrough();
+        }
+        else {
+            CameraPathEditor.lookThrough();
+        }
+
+    }
+
+    private void copyCode() {
+        if (!session.isEmpty()) {
+            minecraft.keyboardHandler.setClipboard(session.toCode());
+            copiedAt = Util.getMillis();
+        }
+
+    }
+
+    private EditorFreeCamera freeCamera() {
+        return CameraPathEditor.freeCamera();
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        // Widgets win first
+        if (picker != null) {
+            if (!picker.mouseClicked(mouseX, mouseY)) {
+                picker = null;
+            }
+
+            return true;
+        }
+
+        if (getFocused() instanceof NumberField field && !field.isMouseOver(mouseX, mouseY)) {
+            setFocused(null);
+        }
+
         if (super.mouseClicked(mouseX, mouseY, button)) {
             return true;
         }
 
-        // Clicking the controls card collapses/expands it
-        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && mouseX >= 6 && mouseX < 6 + hintsPanelWidth && mouseY >= 6 && mouseY < 6 + hintsPanelHeight) {
-            hintsCollapsed = !hintsCollapsed;
+        if (mouseY >= dockTop) {
+            timeline.mouseClicked(mouseX, mouseY, button);
             return true;
         }
 
-        if (mouseY >= blockTop) {
-            if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
-                timelineClicked(mouseX, mouseY);
-            }
-            else if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
-                // Right click deletes the effect window under the cursor
-                final EditorEffect hit = effectWindowAt(mouseX, mouseY);
-                if (hit != null) {
-                    session.effects().remove(hit);
-                    if (session.selectedEffect() == hit) {
-                        session.selectEffect(null);
-                        rebuildWidgets();
-                    }
-
-                }
-
-            }
-
-            return true;
-        }
-
-        // Dead space of the inspector panel
-        if (mouseY >= inspectorTop) {
+        if (isOverPanel(mouseX, mouseY)) {
             return true;
         }
 
         if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             final EditorPathRenderer.PickResult result = EditorPathRenderer.pick(session, mouseX, mouseY);
-            if (result != null) {
-                // First click on a camera only selects it
-                if (result.kind() == EditorPathRenderer.PickKind.KEYFRAME && result.index() != session.selectedIndex()) {
-                    session.select(result.index());
-                    rebuildWidgets();
-                    return true;
+            if (result == null) {
+                if (session.selectedKeyframe() != null || session.selectedEffect() != null) {
+                    session.deselect();
+                    selectionChanged();
                 }
 
-                beginDrag(result, mouseX, mouseY);
+                return true;
             }
 
+            if (result.kind() == EditorPathRenderer.PickKind.KEYFRAME && result.index() != session.selectedIndex()) {
+                session.select(result.index());
+                selectionChanged();
+                return true;
+            }
+
+            beginDrag(result, mouseX, mouseY);
             return true;
         }
 
@@ -396,28 +454,13 @@ public class CameraEditorScreen extends Screen {
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
         if (looking && button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
-            double scale = minecraft.getWindow().getGuiScale();
+            final double scale = minecraft.getWindow().getGuiScale();
             freeCamera().look(dragX * scale, dragY * scale);
             return true;
         }
 
-        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && draggingKeyIndex >= 0) {
-            retimeKeyframe(draggingKeyIndex, xToTime(mouseX), hasShiftDown());
-            return true;
-        }
-
-        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && draggingEnd) {
-            session.setEndTicks(Math.round(xToTime(mouseX)));
-            return true;
-        }
-
-        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && draggingEffect != null) {
-            dragEffect(mouseX);
-            return true;
-        }
-
-        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && draggingPlayhead) {
-            session.scrubTicks = Math.min(xToTime(mouseX), session.endTicks());
+        if (timeline.isDragging()) {
+            timeline.mouseDragged(mouseX, dragX);
             return true;
         }
 
@@ -449,36 +492,21 @@ public class CameraEditorScreen extends Screen {
             return true;
         }
 
-        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && (draggingKeyIndex >= 0 || draggingEnd)) {
-            draggingKeyIndex = -1;
-            draggingEnd = false;
-            frozenTotal = 0f;
-
-            rebuildWidgets();
-            return true;
-        }
-
-        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && draggingEffect != null) {
-            draggingEffect = null;
-            return true;
-        }
-
-        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && draggingPlayhead) {
-            draggingPlayhead = false;
-            return true;
-        }
-
-        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && dragKind != null) {
+        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             dragKind = null;
-            return true;
+            if (getFocused() instanceof NumberField field) {
+                field.release();
+            }
+
         }
 
+        timeline.mouseReleased();
         return super.mouseReleased(mouseX, mouseY, button);
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalDelta, double delta) {
-        if (dragKind != null && isGizmoDrag()) {
+        if (picker != null || (dragKind != null && isGizmoDrag())) {
             return true;
         }
 
@@ -496,17 +524,20 @@ public class CameraEditorScreen extends Screen {
             return true;
         }
 
-        if (mouseY >= blockTop) {
-            // Scrolling over the ruler moves the end flag (5 ticks)
-            if (mouseY >= rulerY && mouseY < camTrackY && !session.isEmpty()) {
-                session.setEndTicks(session.endTicks() + (int) Math.signum(delta) * 5);
+        if (!looking) {
+            if (super.mouseScrolled(mouseX, mouseY, horizontalDelta, delta)) {
+                return true;
             }
 
-            return true;
-        }
+            if (mouseY >= dockTop) {
+                timeline.mouseScrolled(mouseX, delta);
+                return true;
+            }
 
-        if (!looking) {
-            // Scrolling over a tangent handle diamond expands/shrinks that tangent in place
+            if (isOverPanel(mouseX, mouseY)) {
+                return true;
+            }
+
             final EditorPathRenderer.PickResult hover = EditorPathRenderer.pick(session, mouseX, mouseY);
             if (hover != null && (hover.kind() == EditorPathRenderer.PickKind.HANDLE_IN || hover.kind() == EditorPathRenderer.PickKind.HANDLE_OUT)) {
                 scaleHoveredTangent(hover, delta > 0 ? 1.15 : 1 / 1.15);
@@ -516,11 +547,29 @@ public class CameraEditorScreen extends Screen {
         }
 
         freeCamera().adjustSpeed((int) Math.signum(delta));
+        speedChangedAt = Util.getMillis();
         return true;
     }
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (picker != null) {
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+                picker = null;
+            }
+
+            return true;
+        }
+
+        if (getFocused() instanceof NumberField field && field.isEditing()) {
+            if (keyCode == GLFW.GLFW_KEY_TAB) {
+                editNextField(field, hasShiftDown() ? -1 : 1);
+                return true;
+            }
+
+            return field.keyPressed(keyCode, scanCode, modifiers);
+        }
+
         if (KnightLibClientEvents.campathEditorKey() != null && KnightLibClientEvents.campathEditorKey().matches(keyCode, scanCode)) {
             CameraPathEditor.close();
             return true;
@@ -531,48 +580,69 @@ public class CameraEditorScreen extends Screen {
             return true;
         }
 
+        if (setFlyKey(keyCode, true)) {
+            return true;
+        }
+
+        if (isDraggingAnything()) {
+            return true;
+        }
+
+        if (hasControlDown()) {
+            switch (keyCode) {
+                case GLFW.GLFW_KEY_Z -> {
+                    if (hasShiftDown()) {
+                        redo();
+                    }
+                    else {
+                        undo();
+                    }
+
+                    return true;
+                }
+                case GLFW.GLFW_KEY_Y -> {
+                    redo();
+                    return true;
+                }
+                case GLFW.GLFW_KEY_C -> {
+                    copyCode();
+                    return true;
+                }
+                case GLFW.GLFW_KEY_LEFT, GLFW.GLFW_KEY_RIGHT -> {
+                    session.moveSelected(keyCode == GLFW.GLFW_KEY_RIGHT ? 1 : -1);
+                    selectionChanged();
+                    return true;
+                }
+
+            }
+
+        }
+
         switch (keyCode) {
-            case GLFW.GLFW_KEY_W -> {
-                keyForward = true;
-                return true;
-            }
-            case GLFW.GLFW_KEY_S -> {
-                keyBack = true;
-                return true;
-            }
-            case GLFW.GLFW_KEY_A -> {
-                keyLeft = true;
-                return true;
-            }
-            case GLFW.GLFW_KEY_D -> {
-                keyRight = true;
-                return true;
-            }
-            case GLFW.GLFW_KEY_SPACE -> {
-                keyUp = true;
-                return true;
-            }
-            case GLFW.GLFW_KEY_LEFT_SHIFT -> {
-                keyDown = true;
-                return true;
-            }
             case GLFW.GLFW_KEY_F -> {
                 addKeyframeAtView();
                 return true;
             }
             case GLFW.GLFW_KEY_C -> {
                 final EditorKeyframe keyframe = session.selectedKeyframe();
-                if (keyframe != null && session.selectedIndex() >= 2) {
+                if (keyframe != null && session.canChain(session.selectedIndex())) {
                     keyframe.chained = !keyframe.chained;
                     session.markDirty();
-                    rebuildWidgets();
+                    selectionChanged();
                 }
 
                 return true;
             }
+            case GLFW.GLFW_KEY_V -> {
+                toggleLookThrough();
+                return true;
+            }
+            case GLFW.GLFW_KEY_LEFT, GLFW.GLFW_KEY_RIGHT -> {
+                selectNext(keyCode == GLFW.GLFW_KEY_RIGHT ? 1 : -1);
+                return true;
+            }
             case GLFW.GLFW_KEY_DELETE -> {
-                session.removeSelected();
-                rebuildWidgets();
+                removeSelected();
                 return true;
             }
 
@@ -583,40 +653,51 @@ public class CameraEditorScreen extends Screen {
 
     @Override
     public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
+        return setFlyKey(keyCode, false) || super.keyReleased(keyCode, scanCode, modifiers);
+    }
+
+    private boolean setFlyKey(int keyCode, boolean down) {
         switch (keyCode) {
-            case GLFW.GLFW_KEY_W -> {
-                keyForward = false;
-                return true;
-            }
-            case GLFW.GLFW_KEY_S -> {
-                keyBack = false;
-                return true;
-            }
-            case GLFW.GLFW_KEY_A -> {
-                keyLeft = false;
-                return true;
-            }
-            case GLFW.GLFW_KEY_D -> {
-                keyRight = false;
-                return true;
-            }
-            case GLFW.GLFW_KEY_SPACE -> {
-                keyUp = false;
-                return true;
-            }
-            case GLFW.GLFW_KEY_LEFT_SHIFT -> {
-                keyDown = false;
-                return true;
+            case GLFW.GLFW_KEY_W -> keyForward = down;
+            case GLFW.GLFW_KEY_S -> keyBack = down;
+            case GLFW.GLFW_KEY_A -> keyLeft = down;
+            case GLFW.GLFW_KEY_D -> keyRight = down;
+            case GLFW.GLFW_KEY_SPACE -> keyUp = down;
+            case GLFW.GLFW_KEY_LEFT_SHIFT -> keyDown = down;
+            default -> {
+                return false;
             }
 
         }
 
-        return super.keyReleased(keyCode, scanCode, modifiers);
+        return true;
+    }
+
+    private void editNextField(NumberField current, int step) {
+        final List<NumberField> fields = children().stream().filter(child -> child instanceof NumberField field && field.active).map(child -> (NumberField) child).toList();
+        final NumberField next = fields.get(Math.floorMod(fields.indexOf(current) + step, fields.size()));
+        setFocused(null);
+        setFocused(next);
+        next.beginEdit();
+    }
+
+    private boolean isDraggingAnything() {
+        return isDragging() || timeline.isDragging() || dragKind != null;
     }
 
     @Override
     public void tick() {
-        freeCamera().setInput(keyForward, keyBack, keyLeft, keyRight, keyUp, keyDown, hasControlDown());
+        final boolean down = keyDown && !timeline.isDragging();
+        if (keyForward || keyBack || keyLeft || keyRight || keyUp || down) {
+            CameraPathEditor.stopLookingThrough();
+        }
+
+        freeCamera().setInput(keyForward, keyBack, keyLeft, keyRight, keyUp, down, hasControlDown());
+
+        if (!isDraggingAnything()) {
+            session.recordChanges();
+        }
+
     }
 
     private void beginDrag(EditorPathRenderer.PickResult result, double mouseX, double mouseY) {
@@ -669,7 +750,6 @@ public class CameraEditorScreen extends Screen {
             default -> {
                 final Vec3 hit = EditorPathRenderer.intersectPlane(ray, dragPlanePoint, dragPlaneNormal);
                 if (hit != null) {
-                    // Keeps the element exactly under the cursor
                     dragOffset = result.position().subtract(hit);
                 }
 
@@ -802,6 +882,8 @@ public class CameraEditorScreen extends Screen {
     }
 
     private void beginLook() {
+        CameraPathEditor.stopLookingThrough();
+
         looking = true;
         lookStartX = minecraft.mouseHandler.xpos();
         lookStartY = minecraft.mouseHandler.ypos();
@@ -814,683 +896,160 @@ public class CameraEditorScreen extends Screen {
         InputConstants.grabOrReleaseMouse(minecraft.getWindow().getWindow(), GLFW.GLFW_CURSOR_NORMAL, lookStartX, lookStartY);
     }
 
-    private void cycleEasing(int direction) {
-        final EditorKeyframe keyframe = session.selectedKeyframe();
-        if (keyframe != null) {
-            keyframe.easing = EASINGS[Math.floorMod(keyframe.easing.ordinal() + direction, EASINGS.length)];
-            session.markDirty();
+    @Override
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        advanceFrame();
+
+        final int x = picker == null ? mouseX : -10000;
+        final int y = picker == null ? mouseY : -10000;
+
+        if (dragKind == null) {
+            EditorPathRenderer.setHovered(looking || !isOverViewport(x, y) || isDraggingAnything() ? null : EditorPathRenderer.pick(session, x, y));
+        }
+
+        renderNumbers(graphics);
+
+        graphics.fill(0, dockTop, width, height, opaque(SURFACE));
+        graphics.fill(0, dockTop - 1, width, dockTop, opaque(FIELD_BORDER));
+        timeline.render(graphics, x, y);
+        renderTime(graphics);
+
+        renderPanel(graphics);
+        super.render(graphics, x, y, partialTick);
+
+        renderSpeed(graphics);
+        if (picker != null) {
+            picker.render(graphics, font, mouseX, mouseY);
+        }
+
+        renderTip(graphics, x, y);
+    }
+
+    private void renderNumbers(GuiGraphics graphics) {
+        for (int i = 0; i < session.keyframeCount(); i++) {
+            if (i != session.selectedIndex()) {
+                renderNumber(graphics, i, isHoveredInWorld(i) ? FIELD_BORDER_HOVER : SURFACE, TEXT);
+            }
+
+        }
+
+        if (session.selectedKeyframe() != null) {
+            renderNumber(graphics, session.selectedIndex(), ACCENT, BACKGROUND);
         }
 
     }
 
-    private void addKeyframeAtView() {
-        session.addKeyframe(freeCamera().position(), freeCamera().yaw(), freeCamera().pitch());
-        rebuildWidgets();
+    private static boolean isHoveredInWorld(int index) {
+        return EditorPathRenderer.isHovered(EditorPathRenderer.PickKind.KEYFRAME, index);
     }
 
-    private void exportCode() {
+    private void renderNumber(GuiGraphics graphics, int index, int fill, int color) {
+        final Vec2 point = EditorPathRenderer.project(session.keyframes().get(index).position.add(0.0, 0.4, 0.0));
+        if (point == null) {
+            return;
+        }
+
+        final String text = String.valueOf(index + 1);
+        final int half = font.width(text) / 2 + 3;
+        final int x = Math.round(point.x);
+        final int y = Math.round(point.y) - 13;
+
+        rounded(graphics, x - half, y, x + half, y + 11, withAlpha(fill, 0xE0), 1);
+        graphics.drawString(font, text, x - half + 3, y + 2, opaque(color), false);
+    }
+
+    private void renderTime(GuiGraphics graphics) {
         if (session.isEmpty()) {
             return;
         }
 
-        final String code = session.toCode();
-        minecraft.keyboardHandler.setClipboard(code);
+        final String now = String.valueOf(Math.round(Math.min(session.scrubTicks, session.endTicks())));
+        final String total = " / " + session.endTicks() + " ticks";
+        if (timeX + font.width(now + total) > width - MARGIN - 114) {
+            return;
+        }
 
-        if (minecraft.player != null) {
-            minecraft.player.displayClientMessage(Component.literal("[KnightLib] Current CamPath cutscene builder code copied to the clipboard").withStyle(ChatFormatting.GREEN), false);
+        graphics.drawString(font, now, timeX, dockTop + 8, opaque(TEXT), false);
+        graphics.drawString(font, total, timeX + font.width(now), dockTop + 8, opaque(TEXT_MUTED), false);
+    }
+
+    private void renderPanel(GuiGraphics graphics) {
+        frame(graphics, panelLeft, MARGIN, panelRight, panelBottom, opaque(SURFACE), opaque(FIELD_BORDER), 2);
+
+        final int offset = (rowHeight - 3 - 9) / 2 + 1;
+        graphics.drawString(font, panelTitle, panelLeft + 7, MARGIN + 4 + offset, 0xFFFFFFFF, false);
+        for (final Label label : labels) {
+            graphics.drawString(font, label.text(), panelLeft + 7, label.y() + offset, opaque(label.active() ? TEXT_SOFT : TEXT_FAINT), false);
         }
 
     }
 
-    private EditorFreeCamera freeCamera() {
-        return CameraPathEditor.freeCamera();
+    private void renderSpeed(GuiGraphics graphics) {
+        final int alpha = (int) (0xFF * Math.min(1f, (1200L - (Util.getMillis() - speedChangedAt)) / 300f));
+        if (alpha < 0x08) {
+            return;
+        }
+
+        final String text = String.format(Locale.ROOT, "Fly speed %.2f", freeCamera().speed());
+        graphics.drawString(font, text, (width - font.width(text)) / 2, dockTop - 16, withAlpha(0xFFFFFF, alpha), true);
     }
 
-    private void timelineClicked(double mouseX, double mouseY) {
-        // Toolbar row
-        if (mouseY < rulerY) {
-            return;
-        }
-
-        // Ruler
-        if (mouseY < camTrackY) {
-            if (!session.isEmpty() && Math.abs(mouseX - timeToX(session.endTicks())) <= 4) {
-                draggingEnd = true;
-                frozenTotal = timelineTotal();
-                return;
+    private void renderTip(GuiGraphics graphics, int mouseX, int mouseY) {
+        Tip hovered = null;
+        for (final Tip tip : tips) {
+            if (tip.contains(mouseX, mouseY)) {
+                hovered = tip;
+                break;
             }
 
-            beginScrub(mouseX);
-            return;
-        }
-
-        // Camera track
-        if (mouseY < effectTracksY) {
-            final int hovered = diamondAt(mouseX, mouseY);
-
-            if (hovered >= 0) {
-                if (hovered != session.selectedIndex()) {
-                    session.select(hovered);
-                    rebuildWidgets();
-                }
-
-                if (hovered > 0) {
-                    draggingKeyIndex = hovered;
-                    frozenTotal = timelineTotal();
-                }
-
-                return;
-            }
-
-            beginScrub(mouseX);
-            return;
-        }
-
-        // Effect tracks
-        final int track = effectTrackAt(mouseY);
-        if (track < 0) {
-            beginScrub(mouseX);
-            return;
-        }
-
-        final EditorEffect hit = effectWindowAt(mouseX, mouseY);
-        if (hit != null) {
-            if (hit != session.selectedEffect()) {
-                session.selectEffect(hit);
-                rebuildWidgets();
-            }
-
-            beginEffectDrag(hit, mouseX);
-            return;
         }
 
         final long now = Util.getMillis();
-        final boolean doubleClick = now - lastClickMillis < 350 && track == lastClickTrack && Math.abs(mouseX - lastClickX) < 6;
-
-        lastClickMillis = now;
-        lastClickTrack = track;
-        lastClickX = mouseX;
-
-        if (doubleClick) {
-            session.addEffect(EFFECT_TRACKS[track], Math.round(xToTime(mouseX)));
-            rebuildWidgets();
-        }
-        else {
-            beginScrub(mouseX);
-        }
-
-    }
-
-    private void beginScrub(double mouseX) {
-        draggingPlayhead = true;
-        session.scrubTicks = Math.min(xToTime(mouseX), session.endTicks());
-    }
-
-    private void beginEffectDrag(EditorEffect effect, double mouseX) {
-        draggingEffect = effect;
-
-        final float startX = timeToX(effect.start);
-        final float endX = timeToX(effect.end);
-
-        if (mouseX <= startX + 3) {
-            effectDragMode = EffectDrag.START;
-        }
-        else if (mouseX >= endX - 3) {
-            effectDragMode = EffectDrag.END;
-        }
-        else {
-            effectDragMode = EffectDrag.MOVE;
-            effectGrabOffset = xToTime(mouseX) - effect.start;
-        }
-
-    }
-
-    private void dragEffect(double mouseX) {
-        final EditorEffect effect = draggingEffect;
-        if (effect == null) {
+        if (hovered == null || isDraggingAnything() || looking || !hovered.equals(hoveredTip)) {
+            hoveredTip = hovered;
+            tipHoveredAt = now;
             return;
         }
 
-        final int end = session.endTicks();
-
-        switch (effectDragMode) {
-            case MOVE -> {
-                final int length = effect.length();
-                final int start = Mth.clamp(Math.round(xToTime(mouseX) - effectGrabOffset), 0, Math.max(0, end - length));
-
-                effect.start = start;
-                effect.end = start + length;
-            }
-            case START -> effect.start = Mth.clamp(Math.round(xToTime(mouseX)), 0, effect.end - 1);
-            case END -> effect.end = Mth.clamp(Math.round(xToTime(mouseX)), effect.start + 1, Math.max(effect.start + 1, end));
-        }
-
-    }
-
-    /**
-     * Moves a keyframe to a new arrival time
-     */
-    private void retimeKeyframe(int index, float newTime, boolean ripple) {
-        final CameraPathSampler sampler = session.sampler();
-        if (sampler == null || index <= 0 || index >= session.keyframeCount()) {
+        final boolean copied = now - copiedAt < 1200L && hovered.text().startsWith("Copy");
+        final float fade = copied ? 1f : (now - tipHoveredAt - 400L) / 120f;
+        if (fade <= 0f) {
             return;
         }
 
-        final EditorKeyframe keyframe = session.keyframes().get(index);
-        final float previousArrival = arrivalTime(sampler, index - 1);
-
-        if (ripple || index == session.keyframeCount() - 1) {
-            keyframe.durationTicks = Math.max(0, Math.round(newTime - previousArrival));
-        }
-        else {
-            final float nextArrival = arrivalTime(sampler, index + 1);
-
-            final int newDuration = Math.max(0, Math.round(Mth.clamp(newTime, previousArrival, nextArrival) - previousArrival));
-            final int nextDuration = Math.max(0, Math.round(nextArrival - previousArrival) - newDuration);
-
-            keyframe.durationTicks = newDuration;
-            session.keyframes().get(index + 1).durationTicks = nextDuration;
-        }
-
-        session.markDirty();
-    }
-
-    /**
-     * Path time at which the camera arrives at the given keyframe
-     */
-    private float arrivalTime(CameraPathSampler sampler, int index) {
-        return index <= 0 ? 0f : sampler.segmentStart(index) + sampler.keyframe(index).durationTicks();
-    }
-
-    /**
-     * The time range mapped onto the strip
-     */
-    private float timelineTotal() {
-        if (frozenTotal > 0f) {
-            return frozenTotal;
-        }
-
-        return Math.max(1f, session.endTicks()) * TIMELINE_HEADROOM;
-    }
-
-    private float xToTime(double mouseX) {
-        final float total = timelineTotal();
-        return Mth.clamp((float) ((mouseX - stripX) / stripWidth) * total, 0f, total);
-    }
-
-    private float timeToX(float ticks) {
-        return stripX + (ticks / timelineTotal()) * stripWidth;
-    }
-
-    private int diamondX(CameraPathSampler sampler, int index) {
-        return Mth.clamp(Math.round(timeToX(arrivalTime(sampler, index))), stripX, stripX + stripWidth);
-    }
-
-    private int diamondY(CameraPathSampler sampler, int index) {
-        int stack = 0;
-        for (int i = index; i > 0 && arrivalTime(sampler, i) - arrivalTime(sampler, i - 1) < 0.5f; i--) {
-            stack++;
-        }
-
-        return camTrackY + CAM_TRACK_HEIGHT / 2 - stack * (DIAMOND_RADIUS * 2 + 1);
-    }
-
-    private int diamondAt(double mouseX, double mouseY) {
-        final CameraPathSampler sampler = session.sampler();
-        if (sampler == null) {
-            return -1;
-        }
-
-        int best = -1;
-        double bestDistance = Double.MAX_VALUE;
-
-        for (int i = 0; i < sampler.keyframeCount(); i++) {
-            final double dx = Math.abs(mouseX - diamondX(sampler, i));
-            final double dy = Math.abs(mouseY - diamondY(sampler, i));
-            if (dx <= DIAMOND_RADIUS + 2 && dy <= DIAMOND_RADIUS + 2 && dx + dy < bestDistance) {
-                bestDistance = dx + dy;
-                best = i;
-            }
-
-        }
-
-        return best;
-    }
-
-    private int effectTrackAt(double mouseY) {
-        if (mouseY < effectTracksY || mouseY >= effectTracksY + EFFECT_TRACK_HEIGHT * EFFECT_TRACKS.length) {
-            return -1;
-        }
-
-        return Math.min(EFFECT_TRACKS.length - 1, (int) ((mouseY - effectTracksY) / EFFECT_TRACK_HEIGHT));
-    }
-
-    @Nullable
-    private EditorEffect effectWindowAt(double mouseX, double mouseY) {
-        final int track = effectTrackAt(mouseY);
-        if (track < 0) {
-            return null;
-        }
-
-        final List<EditorEffect> effects = session.effects();
-        for (int i = effects.size() - 1; i >= 0; i--) {
-            final EditorEffect effect = effects.get(i);
-            if (effect.effect != EFFECT_TRACKS[track]) {
-                continue;
-            }
-
-            if (mouseX >= timeToX(effect.start) - 2 && mouseX <= timeToX(effect.end) + 2) {
-                return effect;
-            }
-
-        }
-
-        return null;
-    }
-
-    @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        // No black background
-        final boolean hasSelection = session.selectedKeyframe() != null || session.selectedEffect() != null;
-        final int panelTop = hasSelection ? inspectorTop : blockTop;
-
-        // Soft drop shadow above the block
-        graphics.fillGradient(blockLeft, panelTop - 7, blockRight, panelTop, 0x00000000, COLOR_SHADOW);
-
-        drawPanel(graphics, blockLeft, blockTop, blockRight, blockBottom, !hasSelection);
-        if (hasSelection) {
-            drawPanel(graphics, blockLeft, inspectorTop, blockRight, blockTop, true);
-        }
-
-        renderTimeline(graphics, mouseX, mouseY);
-
-        super.render(graphics, mouseX, mouseY, partialTick);
-
-        renderToolbarSeparators(graphics);
-        renderInspectorExtras(graphics);
-        renderViewportHints(graphics);
-    }
-
-    private void drawPanel(GuiGraphics graphics, int left, int top, int right, int bottom, boolean accentTop) {
-        graphics.fillGradient(left, top, right, bottom, COLOR_PANEL_TOP, COLOR_PANEL_BOTTOM);
-
-        graphics.fill(left, top, right, top + 1, COLOR_BORDER);
-        graphics.fill(left, bottom - 1, right, bottom, COLOR_BORDER);
-        graphics.fill(left, top, left + 1, bottom, COLOR_BORDER);
-        graphics.fill(right - 1, top, right, bottom, COLOR_BORDER);
-
-        if (accentTop) {
-            graphics.fill(left + 1, top, right - 1, top + 1, COLOR_EDGE_ACCENT);
-        }
-
-    }
-
-    private void renderToolbarSeparators(GuiGraphics graphics) {
-        for (final int x : toolbarSeparators) {
-            graphics.fill(x, toolbarY + 2, x + 1, toolbarY + WIDGET_HEIGHT - 2, COLOR_SEPARATOR);
-        }
-
-    }
-
-    private void renderInspectorExtras(GuiGraphics graphics) {
-        final EditorKeyframe keyframe = session.selectedKeyframe();
-        final EditorEffect effect = session.selectedEffect();
-
-        if (keyframe != null) {
-            if (curveWidth > 0) {
-                renderEasingCurve(graphics, keyframe.easing);
-            }
-
-            final String label = "Keyframe " + (session.selectedIndex() + 1) + " / " + session.keyframeCount() + " · " + prettify(keyframe.easing.name());
-            graphics.drawString(font, label, blockRight - 8 - font.width(label), inspectorTop + 10, COLOR_SECTION, false);
-        }
-        else if (effect != null) {
-            final String label = effect.start + "t - " + effect.end + "t";
-            graphics.drawString(font, label, blockRight - 8 - font.width(label), inspectorTop + 10, COLOR_SECTION, false);
-        }
-
-    }
-
-    /**
-     * Timeline
-     */
-    private void renderTimeline(GuiGraphics graphics, int mouseX, int mouseY) {
-        final float total = timelineTotal();
-        final int endTicks = session.endTicks();
-
-        // Tracking labels
-        graphics.drawString(font, "CAM", blockLeft + 4, camTrackY + (CAM_TRACK_HEIGHT - 8) / 2, 0xFFC2A24C, false);
-        for (int i = 0; i < EFFECT_TRACKS.length; i++) {
-            int y = effectTracksY + i * EFFECT_TRACK_HEIGHT;
-            if (i % 2 == 0) {
-                graphics.fill(stripX, y, stripX + stripWidth, y + EFFECT_TRACK_HEIGHT, COLOR_TRACK_ALT);
-            }
-
-            graphics.drawString(font, EFFECT_TRACK_LABELS[i], blockLeft + 4, y + (EFFECT_TRACK_HEIGHT - 8) / 2 + 1, EFFECT_TRACK_LABEL_COLORS[i], false);
-        }
-
-        final int tracksBottom = effectTracksY + EFFECT_TRACK_HEIGHT * EFFECT_TRACKS.length;
-
-        final int endX = Mth.clamp(Math.round(timeToX(endTicks)), stripX, stripX + stripWidth);
-        graphics.fill(endX, rulerY, stripX + stripWidth, tracksBottom, COLOR_TIMELINE_HEADROOM);
-
-        final CameraPathSampler sampler = session.sampler();
-
-        // End hold
-        if (sampler != null) {
-            final float travel = sampler.travelTicks();
-            if (endTicks > travel + 0.5f) {
-                graphics.fill(Math.round(timeToX(travel)), camTrackY, endX, camTrackY + CAM_TRACK_HEIGHT, COLOR_TIMELINE_HOLD);
-            }
-
-        }
-
-        // Tick ruler
-        final int step = rulerStep(total);
-        final int minorStep = Math.max(1, step / 5);
-
-        if (minorStep * (stripWidth / Math.max(1f, total)) >= 4f) {
-            for (int t = 0; t <= (int) total; t += minorStep) {
-                if (t % step == 0) {
-                    continue;
-                }
-
-                final int x = Math.round(timeToX(t));
-                graphics.fill(x, rulerY + RULER_HEIGHT - 2, x + 1, rulerY + RULER_HEIGHT, COLOR_TIMELINE_RULER_MINOR);
-            }
-
-        }
-
-        for (int t = 0; t <= (int) total; t += step) {
-            final int x = Math.round(timeToX(t));
-
-            graphics.fill(x, rulerY + RULER_HEIGHT - 4, x + 1, rulerY + RULER_HEIGHT, COLOR_TIMELINE_RULER);
-            graphics.fill(x, camTrackY, x + 1, tracksBottom, COLOR_TIMELINE_GRID);
-
-            final String label = t + "t";
-            if (x + font.width(label) + 2 < stripX + stripWidth) {
-                graphics.drawString(font, label, x + 2, rulerY + 1, COLOR_SECTION, false);
-            }
-
-        }
-
-        graphics.fill(stripX, rulerY + RULER_HEIGHT, stripX + stripWidth, rulerY + RULER_HEIGHT + 1, COLOR_SEPARATOR);
-
-        // Effect windows
-        final EditorEffect hoveredEffect = (draggingEffect != null || draggingPlayhead || draggingKeyIndex >= 0) ? draggingEffect : effectWindowAt(mouseX, mouseY);
-        for (final EditorEffect effect : session.effects()) {
-            final int track = effectTrackIndex(effect.effect);
-            if (track >= 0) {
-                drawEffectBand(graphics, effect, effectTracksY + track * EFFECT_TRACK_HEIGHT, effect == session.selectedEffect(), effect == hoveredEffect);
-            }
-
-        }
-
-        // End flag
-        graphics.fill(endX - 1, rulerY, endX + 2, tracksBottom, COLOR_END_MARKER_GLOW);
-        graphics.fill(endX, rulerY, endX + 1, tracksBottom, COLOR_END_MARKER);
-        for (int i = 0; i < 4; i++) {
-            graphics.fill(endX - i, rulerY + i, endX + 1 + i, rulerY + i + 1, COLOR_END_MARKER);
-        }
-
-        final String endLabel = endTicks + "t";
-        graphics.drawString(font, endLabel, Math.min(endX + 3, stripX + stripWidth - font.width(endLabel)), rulerY + RULER_HEIGHT + 2, COLOR_END_MARKER, false);
-
-        // Playhead
-        final float scrub = Mth.clamp(session.scrubTicks, 0f, endTicks);
-        int playheadX = Mth.clamp(Math.round(timeToX(scrub)), stripX, stripX + stripWidth);
-        graphics.fill(playheadX - 1, rulerY, playheadX + 2, tracksBottom, COLOR_TIMELINE_PLAYHEAD_GLOW);
-        graphics.fill(playheadX, rulerY, playheadX + 1, tracksBottom, COLOR_TIMELINE_PLAYHEAD);
-        for (int i = 0; i < 4; i++) {
-            graphics.fill(playheadX - 3 + i, rulerY + i, playheadX + 4 - i, rulerY + i + 1, COLOR_TIMELINE_PLAYHEAD);
-        }
-
-        final String time = Math.round(scrub) + "t";
-        final int timeWidth = font.width(time);
-        final int timeX = playheadX + 5 + timeWidth < stripX + stripWidth ? playheadX + 5 : playheadX - timeWidth - 5;
-        graphics.fill(timeX - 3, tracksBottom - 12, timeX + timeWidth + 3, tracksBottom - 1, 0xC8090D14);
-        graphics.drawString(font, time, timeX, tracksBottom - 10, COLOR_TIMELINE_PLAYHEAD, false);
-
-        // Fallback text if there are no keyframes in the timeline (the sampler is null)
-        if (sampler == null) {
-            final String hint = "Fly around and press F (or + Key) to place the first keyframe";
-            graphics.drawCenteredString(font, Component.literal(hint).withStyle(ChatFormatting.GRAY), stripX + stripWidth / 2, camTrackY + (CAM_TRACK_HEIGHT - 8) / 2, 0xFFFFFF);
+        if (hovered.text().contains("\t")) {
+            renderTable(graphics, hovered.text().split("\n"), mouseX, mouseY);
             return;
         }
 
-        // Chain brackets between diamonds
-        for (int i = 1; i < sampler.keyframeCount(); i++) {
-            if (sampler.chainedIntoPrevious(i)) {
-                final int x1 = diamondX(sampler, i - 1);
-                final int x2 = diamondX(sampler, i);
-                final int y = camTrackY + 1;
-
-                graphics.fill(x1, y, x2 + 1, y + 1, COLOR_CHAIN);
-                graphics.fill(x1, y, x1 + 1, y + 3, COLOR_CHAIN);
-                graphics.fill(x2, y, x2 + 1, y + 3, COLOR_CHAIN);
-            }
-
-        }
-
-        // Keyframe diamonds
-        final int hovered = (draggingKeyIndex >= 0 || draggingPlayhead || draggingEffect != null) ? draggingKeyIndex : diamondAt(mouseX, mouseY);
-        for (int i = 0; i < sampler.keyframeCount(); i++) {
-            final int x = diamondX(sampler, i);
-            final int y = diamondY(sampler, i);
-            final boolean isSelected = i == session.selectedIndex();
-
-            if (isSelected || i == hovered) {
-                drawDiamond(graphics, x, y, DIAMOND_RADIUS + 2, isSelected ? COLOR_ACCENT_GLOW : COLOR_KEY_DIAMOND_HOVER_GLOW);
-            }
-
-            final int color = isSelected ? COLOR_KEY_DIAMOND_SELECTED : (i == hovered ? COLOR_KEY_DIAMOND_HOVER : COLOR_KEY_DIAMOND);
-            drawDiamond(graphics, x, y, DIAMOND_RADIUS, color);
-        }
-
+        final Component text = Component.literal(copied ? "Copied to the clipboard" : hovered.text());
+        drawTooltip(graphics, font, List.of(TooltipLine.of(text)), mouseX, mouseY, Math.min(1f, fade), width, height);
     }
 
-    private int effectTrackIndex(CameraEffect effect) {
-        for (int i = 0; i < EFFECT_TRACKS.length; i++) {
-            if (EFFECT_TRACKS[i] == effect) {
-                return i;
-            }
-
+    private void renderTable(GuiGraphics graphics, String[] lines, int mouseX, int mouseY) {
+        int firstWidth = 0;
+        int secondWidth = 0;
+        for (final String line : lines) {
+            firstWidth = Math.max(firstWidth, font.width(line.substring(0, line.indexOf('\t'))));
+            secondWidth = Math.max(secondWidth, font.width(line.substring(line.indexOf('\t') + 1)));
         }
 
-        return -1;
-    }
+        final int boxWidth = firstWidth + 10 + secondWidth + 13;
+        final int boxHeight = lines.length * 11 + 9;
+        final int x = Mth.clamp(mouseX + 10, 4, Math.max(4, width - 4 - boxWidth));
+        final int y = mouseY - boxHeight - 4 < 4 ? Math.min(mouseY + 12, height - 4 - boxHeight) : mouseY - boxHeight - 4;
 
-    /**
-     * One effect window band
-     */
-    private void drawEffectBand(GuiGraphics graphics, EditorEffect effect, int trackY, boolean selected, boolean hovered) {
-        final int x1 = Mth.clamp(Math.round(timeToX(effect.start)), stripX, stripX + stripWidth);
-        int x2 = Mth.clamp(Math.round(timeToX(effect.end)), stripX, stripX + stripWidth);
-        if (x2 <= x1) {
-            x2 = x1 + 1;
+        graphics.pose().pushPose();
+        graphics.pose().translate(0f, 0f, 400f);
+        frame(graphics, x, y, x + boxWidth, y + boxHeight, opaque(SURFACE), opaque(FIELD_BORDER_HOVER), 1);
+
+        for (int i = 0; i < lines.length; i++) {
+            final int tab = lines[i].indexOf('\t');
+            graphics.drawString(font, lines[i].substring(0, tab), x + 7, y + 6 + i * 11, opaque(TEXT), false);
+            graphics.drawString(font, lines[i].substring(tab + 1), x + 7 + firstWidth + 10, y + 6 + i * 11, opaque(TEXT_DIM), false);
         }
 
-        final int accent = effectColor(effect.effect);
-        final int body = (accent & 0x00FFFFFF) | 0x30000000;
-
-        final int top = trackY + 1;
-        final int bottom = trackY + EFFECT_TRACK_HEIGHT - 1;
-
-        graphics.fill(x1, top, x2, bottom, body);
-
-        // Intensity silhouette
-        final int shapeHeight = bottom - top - 1;
-        for (int px = x1; px < x2; px++) {
-            float progress = (px - x1) / (float) Math.max(1, x2 - x1 - 1);
-            int columnHeight = Math.round(effect.mode.intensityAt(progress) * shapeHeight);
-
-            if (columnHeight > 0) {
-                graphics.fill(px, bottom - columnHeight, px + 1, bottom, (accent & 0x00FFFFFF) | 0x90000000);
-            }
-
-        }
-
-        final int borderColor = selected ? COLOR_ACCENT : (hovered ? 0xFFFFFFFF : accent);
-        graphics.fill(x1, top, x2, top + 1, borderColor);
-        graphics.fill(x1, bottom - 1, x2, bottom, borderColor);
-        graphics.fill(x1, top, x1 + 1, bottom, borderColor);
-        graphics.fill(x2 - 1, top, x2, bottom, borderColor);
-
-        final String label = prettify(effect.mode.name());
-        if (x2 - x1 > font.width(label) + 6) {
-            graphics.drawCenteredString(font, label, (x1 + x2) / 2, top + (bottom - top - 8) / 2 + 1, 0xFFFFFFFF);
-        }
-
-    }
-
-    private int effectColor(CameraEffect effect) {
-        return switch (effect) {
-            case FADE -> 0xFFC8CCD8;
-            case BLUR -> 0xFF6FA8FF;
-            case LETTERBOX -> 0xFFB07BFF;
-        };
-
-    }
-
-    private void drawDiamond(GuiGraphics graphics, int centerX, int centerY, int radius, int color) {
-        for (int dy = -radius; dy <= radius; dy++) {
-            final int half = radius - Math.abs(dy);
-            graphics.fill(centerX - half, centerY + dy, centerX + half + 1, centerY + dy + 1, color);
-        }
-
-    }
-
-    private int rulerStep(float total) {
-        final int[] steps = { 5, 10, 20, 40, 100, 200, 400, 1000, 2400, 6000 };
-
-        for (final int step : steps) {
-            if (step * (stripWidth / Math.max(1f, total)) >= 44f) {
-                return step;
-            }
-
-        }
-
-        return steps[steps.length - 1];
-    }
-
-    /**
-     * Live preview of the selected easing
-     */
-    private void renderEasingCurve(GuiGraphics graphics, KnightLibEasings easing) {
-        graphics.fill(curveX, curveY, curveX + curveWidth, curveY + curveHeight, COLOR_CURVE_BG);
-        graphics.fill(curveX, curveY, curveX + curveWidth, curveY + 1, COLOR_SEPARATOR);
-        graphics.fill(curveX, curveY + curveHeight - 1, curveX + curveWidth, curveY + curveHeight, COLOR_SEPARATOR);
-        graphics.fill(curveX, curveY, curveX + 1, curveY + curveHeight, COLOR_SEPARATOR);
-        graphics.fill(curveX + curveWidth - 1, curveY, curveX + curveWidth, curveY + curveHeight, COLOR_SEPARATOR);
-        graphics.fill(curveX + 1, curveY + curveHeight / 2, curveX + curveWidth - 1, curveY + curveHeight / 2 + 1, COLOR_CURVE_GRID);
-
-        final int plotTop = curveY + 2;
-        final int plotHeight = curveHeight - 4;
-
-        int previousY = -1;
-        for (int px = 1; px < curveWidth - 1; px++) {
-            final float time = (px - 1) / (float) (curveWidth - 3);
-            final float value = Mth.clamp(easing.apply(time), -0.15f, 1.15f);
-
-            final int py = Mth.clamp(plotTop + Math.round((1f - value) * plotHeight), curveY + 1, curveY + curveHeight - 2);
-            final int fromY = previousY == -1 ? py : Math.min(previousY, py);
-            final int toY = previousY == -1 ? py : Math.max(previousY, py);
-
-            // Area fill under the curve
-            if (py < curveY + curveHeight - 2) {
-                graphics.fill(curveX + px, py + 1, curveX + px + 1, curveY + curveHeight - 1, COLOR_CURVE_FILL);
-            }
-
-            graphics.fill(curveX + px, fromY, curveX + px + 1, toY + 1, COLOR_ACCENT);
-            previousY = py;
-        }
-
-    }
-
-    /**
-     * Controls card
-     */
-    private void renderViewportHints(GuiGraphics graphics) {
-        final String speed = String.format(Locale.ROOT, "%.2f", freeCamera().speed());
-
-        final String[] hints = {
-                "RMB: look · WASD/Space/Shift: fly · Scroll: speed (" + speed + " b/t)",
-                "LMB: select · XYZ arrows: move · rings: yaw/pitch · body drag: free move · F: add · C: chain",
-                "Timeline: drag diamonds to retime · 2x click on FADE/BLUR/BARS adds an effect",
-                "Drag the orange flag to set the end · RMB deletes an effect"
-        };
-
-        final String title = "◆ CAMERA PATH EDITOR";
-        final String indicator = hintsCollapsed ? "+" : "–";
-
-        final int paddingX = 8;
-        final int lineHeight = 12;
-        final int titleHeight = 16;
-
-        int panelWidth = font.width(title) + font.width(indicator) + paddingX * 3;
-        if (!hintsCollapsed) {
-            for (final String hint : hints) {
-                panelWidth = Math.max(panelWidth, font.width(hint) + paddingX * 2);
-            }
-
-        }
-
-        final int left = 6;
-        final int top = 6;
-        final int panelHeight = hintsCollapsed ? titleHeight + 2 : titleHeight + 5 + hints.length * lineHeight + 2;
-
-        hintsPanelWidth = panelWidth;
-        hintsPanelHeight = panelHeight;
-
-        graphics.fillGradient(left, top, left + panelWidth, top + panelHeight, 0xBE141826, 0xCE0A0C12);
-        graphics.fill(left, top, left + panelWidth, top + 1, COLOR_BORDER);
-        graphics.fill(left, top + panelHeight - 1, left + panelWidth, top + panelHeight, COLOR_BORDER);
-        graphics.fill(left, top, left + 1, top + panelHeight, COLOR_BORDER);
-        graphics.fill(left + panelWidth - 1, top, left + panelWidth, top + panelHeight, COLOR_BORDER);
-        graphics.fill(left + 1, top, left + panelWidth - 1, top + 1, COLOR_EDGE_ACCENT);
-
-        graphics.drawString(font, title, left + paddingX, top + 5, COLOR_ACCENT, false);
-        graphics.drawString(font, indicator, left + panelWidth - paddingX - font.width(indicator), top + 5, COLOR_HINT_KEY, false);
-
-        if (hintsCollapsed) {
-            return;
-        }
-
-        graphics.fill(left + 1, top + titleHeight, left + panelWidth - 1, top + titleHeight + 1, COLOR_SEPARATOR);
-
-        int y = top + titleHeight + 5;
-        for (final String hint : hints) {
-            int x = left + paddingX;
-            final String[] segments = hint.split(" · ");
-
-            for (int i = 0; i < segments.length; i++) {
-                if (i > 0) {
-                    graphics.drawString(font, " · ", x, y, COLOR_HINT_DOT, false);
-                    x += font.width(" · ");
-                }
-
-                final String segment = segments[i];
-                final int colon = segment.indexOf(": ");
-
-                if (colon >= 0) {
-                    final String key = segment.substring(0, colon);
-                    final String action = segment.substring(colon);
-
-                    graphics.drawString(font, key, x, y, COLOR_HINT_KEY, false);
-                    x += font.width(key);
-                    graphics.drawString(font, action, x, y, COLOR_SECTION, false);
-                    x += font.width(action);
-                }
-                else {
-                    graphics.drawString(font, segment, x, y, COLOR_SECTION, false);
-                    x += font.width(segment);
-                }
-
-            }
-
-            y += lineHeight;
-        }
-
+        graphics.pose().popPose();
     }
 
     @Override
@@ -1505,6 +1064,14 @@ public class CameraEditorScreen extends Screen {
             endLook();
         }
 
+        if (getFocused() instanceof NumberField field) {
+            field.release();
+        }
+
+        setFocused(null);
+        session.recordChanges();
+
+        EditorPathRenderer.setHovered(null);
         freeCamera().stopMoving();
         super.removed();
     }
@@ -1519,18 +1086,25 @@ public class CameraEditorScreen extends Screen {
         ;;
     }
 
-    private static String prettify(String enumName) {
-        return enumName.toLowerCase(Locale.ROOT).replace('_', ' ');
+    private record Label(
+            String text,
+            int y,
+            boolean active
+    ) {
+        ;;
     }
 
-    private static String modeLabel(CameraEffect effect, EffectMode mode) {
-        final String name = prettify(effect.name());
-        return switch (mode) {
-            case IN -> name + " in";
-            case OUT -> name + " out";
-            case FULL -> name;
-            case HOLD -> name + " hold";
-        };
+    private record Tip(
+            int x0,
+            int y0,
+            int x1,
+            int y1,
+            String text
+    ) {
+
+        boolean contains(double x, double y) {
+            return x >= x0 && x < x1 && y >= y0 && y < y1;
+        }
 
     }
 

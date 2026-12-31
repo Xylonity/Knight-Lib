@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.xylonity.knightlib.client.animation.KnightLibPose;
 import dev.xylonity.knightlib.api.animation.internal.AnimationPose;
 import dev.xylonity.knightlib.api.animation.internal.KnightLibAnimationEvaluator;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.ApiStatus;
@@ -139,6 +140,17 @@ public abstract class KnightLibModel {
 
     public void renderLivingBones(PoseStack poseStack, VertexConsumer consumer, int packedLight, int packedOverlay, float r, float g, float b, float a, Set<String> boneNames) {
         renderBones(poseStack, consumer, packedLight, packedOverlay, r, g, b, a, boneNames);
+    }
+
+    /**
+     * Renders only the faces where the texture has something painted. The rendertype must hide the transparent pixels
+     */
+    public void renderPainted(PoseStack poseStack, VertexConsumer consumer, int packedLight, int packedOverlay, float r, float g, float b, float a, ResourceLocation texture) {
+        render(poseStack, consumer, packedLight, packedOverlay, r, g, b, a);
+    }
+
+    public void renderLivingPainted(PoseStack poseStack, VertexConsumer consumer, int packedLight, int packedOverlay, float r, float g, float b, float a, ResourceLocation texture) {
+        renderLiving(poseStack, consumer, packedLight, packedOverlay, r, g, b, a);
     }
 
     /**

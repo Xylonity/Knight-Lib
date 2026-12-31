@@ -96,6 +96,7 @@ public abstract class AbstractRibbonTrailParticle extends Particle {
 
         // Building ribbon quads here
         int segments = totalSegments();
+        int light = getLightColor(partialTicks);
         for (int i = 0; i < segments; i++) {
             // sampling the next point along the ribbon
             Vec3 samplex = sampleTrailPoint(i * segmentInterval(), partialTicks);
@@ -112,7 +113,7 @@ public abstract class AbstractRibbonTrailParticle extends Particle {
                     .setColor(r, g, b, ribbonAlpha)
                     .setUv(u1, 1.0F)
                     .setOverlay(OverlayTexture.NO_OVERLAY)
-                    .setLight(getLightColor(partialTicks))
+                    .setLight(light)
                     .setNormal(pose, 0, 1, 0);
 
             // bott right
@@ -120,7 +121,7 @@ public abstract class AbstractRibbonTrailParticle extends Particle {
                     .setColor(r, g, b, ribbonAlpha)
                     .setUv(u2, 1.0F)
                     .setOverlay(OverlayTexture.NO_OVERLAY)
-                    .setLight(getLightColor(partialTicks))
+                    .setLight(light)
                     .setNormal(pose, 0, 1, 0);
 
             // top right
@@ -128,7 +129,7 @@ public abstract class AbstractRibbonTrailParticle extends Particle {
                     .setColor(r, g, b, ribbonAlpha)
                     .setUv(u2, 0.0F)
                     .setOverlay(OverlayTexture.NO_OVERLAY)
-                    .setLight(getLightColor(partialTicks))
+                    .setLight(light)
                     .setNormal(pose, 0, 1, 0);
 
             // top left
@@ -136,7 +137,7 @@ public abstract class AbstractRibbonTrailParticle extends Particle {
                     .setColor(r, g, b, ribbonAlpha)
                     .setUv(u1, 0.0F)
                     .setOverlay(OverlayTexture.NO_OVERLAY)
-                    .setLight(getLightColor(partialTicks))
+                    .setLight(light)
                     .setNormal(pose, 0, 1, 0);
 
             // builds the next segment

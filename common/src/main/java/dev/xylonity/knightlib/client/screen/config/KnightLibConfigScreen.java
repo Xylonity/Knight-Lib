@@ -78,24 +78,24 @@ public class KnightLibConfigScreen extends Screen {
     static final int MARGIN = 12;
     private static final int DEFAULT_ACCENT = 0xFF4A9EFF;
 
-    static final int BACKGROUND = 0x0E0E10;
-    static final int SURFACE = 0x131316;
-    static final int SURFACE_BORDER = 0x1F1F24;
-    static final int ROW = 0x18181C;
+    public static final int BACKGROUND = 0x0E0E10;
+    public static final int SURFACE = 0x131316;
+    public static final int SURFACE_BORDER = 0x1F1F24;
+    public static final int ROW = 0x18181C;
     static final int ROW_HOVER = 0x1E1E23;
-    static final int FIELD = 0x222228;
-    static final int FIELD_HOVER = 0x2A2A31;
-    static final int FIELD_BORDER = 0x2E2E35;
-    static final int FIELD_BORDER_HOVER = 0x3C3C44;
-    static final int INPUT = 0x0D0D10;
-    static final int INPUT_HOVER = 0x111114;
-    static final int INPUT_BORDER = 0x2A2A31;
-    static final int TEXT = 0xECECEE;
-    static final int TEXT_LABEL = 0xD2D2D6;
-    static final int TEXT_SOFT = 0xA8A8AE;
-    static final int TEXT_DIM = 0x8C8C93;
-    static final int TEXT_MUTED = 0x6E6E75;
-    static final int TEXT_FAINT = 0x4A4A50;
+    public static final int FIELD = 0x222228;
+    public static final int FIELD_HOVER = 0x2A2A31;
+    public static final int FIELD_BORDER = 0x2E2E35;
+    public static final int FIELD_BORDER_HOVER = 0x3C3C44;
+    public static final int INPUT = 0x0D0D10;
+    public static final int INPUT_HOVER = 0x111114;
+    public static final int INPUT_BORDER = 0x2A2A31;
+    public static final int TEXT = 0xECECEE;
+    public static final int TEXT_LABEL = 0xD2D2D6;
+    public static final int TEXT_SOFT = 0xA8A8AE;
+    public static final int TEXT_DIM = 0x8C8C93;
+    public static final int TEXT_MUTED = 0x6E6E75;
+    public static final int TEXT_FAINT = 0x4A4A50;
     static final int WARNING = 0xE89A52;
     static final int ERROR = 0xD65050;
 
@@ -111,7 +111,7 @@ public class KnightLibConfigScreen extends Screen {
             "#...#"
     );
 
-    static final Icon ICON_CHEVRON_LEFT = new Icon(
+    public static final Icon ICON_CHEVRON_LEFT = new Icon(
             "..#",
             ".#.",
             "#..",
@@ -119,9 +119,9 @@ public class KnightLibConfigScreen extends Screen {
             "..#"
     );
 
-    static final Icon ICON_CHEVRON_RIGHT = ICON_CHEVRON_LEFT.mirrored();
+    public static final Icon ICON_CHEVRON_RIGHT = ICON_CHEVRON_LEFT.mirrored();
 
-    static final Icon ICON_CHEVRON_DOWN = new Icon(
+    public static final Icon ICON_CHEVRON_DOWN = new Icon(
             "#...#",
             ".#.#.",
             "..#.."
@@ -136,7 +136,7 @@ public class KnightLibConfigScreen extends Screen {
             ".#..."
     );
 
-    static final Icon ICON_PLUS = new Icon(
+    public static final Icon ICON_PLUS = new Icon(
             "..#..",
             "..#..",
             "#####",
@@ -499,7 +499,7 @@ public class KnightLibConfigScreen extends Screen {
         return clazz.getSimpleName();
     }
 
-    static String prettify(String name) {
+    public static String prettify(String name) {
         String[] parts = name.replace('_', ' ').replace('-', ' ').split("\\s+");
         StringBuilder stringBuilder = new StringBuilder();
         for (String part : parts) {
@@ -548,17 +548,17 @@ public class KnightLibConfigScreen extends Screen {
         return Component.literal(cut.stripTrailing() + "...").withStyle(style);
     }
 
-    static void advanceFrame() {
+    public static void advanceFrame() {
         final long now = Util.getNanos();
         dt = lastFrameNanos == 0L ? 0f : Mth.clamp((now - lastFrameNanos) / 1.0E9f, 0f, 0.1f);
         lastFrameNanos = now;
     }
 
-    static void resetFrameClock() {
+    public static void resetFrameClock() {
         lastFrameNanos = 0L;
     }
 
-    static float approach(float current, float target, float speed) {
+    public static float approach(float current, float target, float speed) {
         final float next = current + (target - current) * (1f - (float) Math.exp(-speed * dt));
         return Math.abs(target - next) < 0.001f ? target : next;
     }
@@ -571,7 +571,7 @@ public class KnightLibConfigScreen extends Screen {
         return KnightLibEasings.SMOOTHSTEP.apply(Mth.clamp(progress, 0f, 1f));
     }
 
-    static int opaque(int rgb) {
+    public static int opaque(int rgb) {
         return 0xFF000000 | (rgb & 0x00FFFFFF);
     }
 
@@ -612,18 +612,18 @@ public class KnightLibConfigScreen extends Screen {
         return Minecraft.getInstance().screen instanceof KnightLibConfigScreen screen && screen.popup != null && !screen.popup.isClosing() && screen.popup.owner() == owner;
     }
 
-    static int withAlpha(int rgb, int alpha) {
+    public static int withAlpha(int rgb, int alpha) {
         return (Mth.clamp(alpha, 0, 0xFF) << 24) | (rgb & 0x00FFFFFF);
     }
 
-    static int mixRgb(int from, int to, float t) {
+    public static int mixRgb(int from, int to, float t) {
         final int red = (int) (((from >> 16) & 0xFF) + ((((to >> 16) & 0xFF) - ((from >> 16) & 0xFF)) * t));
         final int green = (int) (((from >> 8) & 0xFF) + ((((to >> 8) & 0xFF) - ((from >> 8) & 0xFF)) * t));
         final int blue = (int) ((from & 0xFF) + (((to & 0xFF) - (from & 0xFF)) * t));
         return (red << 16) | (green << 8) | blue;
     }
 
-    static void rounded(GuiGraphics graphics, int x0, int y0, int x1, int y1, int color, int radius) {
+    public static void rounded(GuiGraphics graphics, int x0, int y0, int x1, int y1, int color, int radius) {
         if (radius <= 0 || x1 - x0 <= radius * 2 || y1 - y0 <= radius * 2) {
             graphics.fill(x0, y0, x1, y1, color);
             return;
@@ -638,14 +638,14 @@ public class KnightLibConfigScreen extends Screen {
 
     }
 
-    static void outline(GuiGraphics graphics, int x0, int y0, int x1, int y1, int color) {
+    public static void outline(GuiGraphics graphics, int x0, int y0, int x1, int y1, int color) {
         graphics.fill(x0 + 1, y0, x1 - 1, y0 + 1, color);
         graphics.fill(x0 + 1, y1 - 1, x1 - 1, y1, color);
         graphics.fill(x0, y0 + 1, x0 + 1, y1 - 1, color);
         graphics.fill(x1 - 1, y0 + 1, x1, y1 - 1, color);
     }
 
-    static void frame(GuiGraphics graphics, int x0, int y0, int x1, int y1, int fill, int border, int radius) {
+    public static void frame(GuiGraphics graphics, int x0, int y0, int x1, int y1, int fill, int border, int radius) {
         if (radius < 2) {
             graphics.fill(x0 + 1, y0 + 1, x1 - 1, y1 - 1, fill);
             outline(graphics, x0, y0, x1, y1, border);
@@ -665,21 +665,21 @@ public class KnightLibConfigScreen extends Screen {
         graphics.fill(x1 - 2, y1 - 2, x1 - 1, y1 - 1, border);
     }
 
-    static void enableScissor(GuiGraphics graphics, int x0, int y0, int x1, int y1) {
+    public static void enableScissor(GuiGraphics graphics, int x0, int y0, int x1, int y1) {
         final Matrix4f pose = graphics.pose().last().pose();
         final int dx = Math.round(pose.m30());
         final int dy = Math.round(pose.m31());
         graphics.enableScissor(x0 + dx, y0 + dy, x1 + dx, y1 + dy);
     }
 
-    static void beginFade(GuiGraphics graphics, float alpha) {
+    public static void beginFade(GuiGraphics graphics, float alpha) {
         if (alpha < 0.999f) {
             graphics.setColor(1f, 1f, 1f, Mth.clamp(alpha, 0f, 1f));
         }
 
     }
 
-    static void endFade(GuiGraphics graphics, float alpha) {
+    public static void endFade(GuiGraphics graphics, float alpha) {
         if (alpha < 0.999f) {
             graphics.setColor(1f, 1f, 1f, 1f);
         }
@@ -702,19 +702,19 @@ public class KnightLibConfigScreen extends Screen {
         graphics.pose().popPose();
     }
 
-    record TooltipLine(
+    public record TooltipLine(
             Component text,
             TextureIcon icon,
             int iconColor
     ) {
 
-        static TooltipLine of(Component text) {
+        public static TooltipLine of(Component text) {
             return new TooltipLine(text, null, 0);
         }
 
     }
 
-    static void drawTooltip(GuiGraphics graphics, Font font, List<TooltipLine> lines, int mouseX, int mouseY, float fade, int screenWidth, int screenHeight) {
+    public static void drawTooltip(GuiGraphics graphics, Font font, List<TooltipLine> lines, int mouseX, int mouseY, float fade, int screenWidth, int screenHeight) {
         final int alpha = (int) (0xFF * fade);
         if (alpha < 0x08) {
             return;
@@ -776,19 +776,19 @@ public class KnightLibConfigScreen extends Screen {
         Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.0F));
     }
 
-    static final class Icon {
+    public static final class Icon {
 
-        final int width;
-        final int height;
+        public final int width;
+        public final int height;
         private final String[] rows;
 
-        Icon(String... rows) {
+        public Icon(String... rows) {
             this.rows = rows;
             this.height = rows.length;
             this.width = rows[0].length();
         }
 
-        Icon mirrored() {
+        public Icon mirrored() {
             final String[] flipped = new String[rows.length];
             for (int i = 0; i < rows.length; i++) {
                 flipped[i] = new StringBuilder(rows[i]).reverse().toString();
@@ -806,7 +806,7 @@ public class KnightLibConfigScreen extends Screen {
             return new Icon(flipped);
         }
 
-        void draw(GuiGraphics graphics, int x, int y, int color) {
+        public void draw(GuiGraphics graphics, int x, int y, int color) {
             for (int row = 0; row < rows.length; row++) {
                 final String line = rows[row];
                 int start = -1;
@@ -2685,7 +2685,7 @@ public class KnightLibConfigScreen extends Screen {
 
     }
 
-    static class ToggleButton extends AbstractWidget {
+    public static class ToggleButton extends AbstractWidget {
 
         private boolean toggled;
         private float hoverAnim = 0f;
@@ -2695,14 +2695,14 @@ public class KnightLibConfigScreen extends Screen {
         private static final int KNOB = 10;
         private static final int PAD = 3;
 
-        ToggleButton(int x, int y, int width, int height, boolean initial, int accent) {
+        public ToggleButton(int x, int y, int width, int height, boolean initial, int accent) {
             super(x, y, width, height, Component.empty());
             this.toggled = initial;
             this.accent = accent;
             this.knob.snap(initial ? 1f : 0f);
         }
 
-        boolean isToggled() {
+        public boolean isToggled() {
             return toggled;
         }
 

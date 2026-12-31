@@ -2,13 +2,13 @@ package dev.xylonity.knightlib.client.camera.editor;
 
 import dev.xylonity.knightlib.KnightLib;
 import dev.xylonity.knightlib.api.camera.path.impl.CameraPathManager;
+import dev.xylonity.knightlib.api.camera.path.impl.CameraPathSampler;
 import dev.xylonity.knightlib.client.screen.camera.CameraEditorScreen;
 import dev.xylonity.knightlib.mixin.CameraAccessor;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 public final class CameraPathEditor {
@@ -20,9 +20,7 @@ public final class CameraPathEditor {
     private static boolean active = false;
     private static boolean previewing = false;
 
-    private CameraPathEditor() {
-        ;;
-    }
+    private static boolean lookingThrough = false;
 
     public static boolean isActive() {
         return active;
@@ -42,6 +40,29 @@ public final class CameraPathEditor {
 
     public static EditorFreeCamera freeCamera() {
         return CAMERA;
+    }
+
+    public static boolean isLookingThrough() {
+        return lookingThrough && !session().isEmpty();
+    }
+
+    public static void lookThrough() {
+        lookingThrough = true;
+    }
+
+    public static void stopLookingThrough() {
+        if (isLookingThrough()) {
+            final CameraPathSampler.Pose pose = playheadPose();
+            CAMERA.moveTo(pose.position());
+            CAMERA.setRotation(pose.yaw(), pose.pitch());
+        }
+
+        lookingThrough = false;
+    }
+
+    private static CameraPathSampler.Pose playheadPose() {
+        final CameraPathSampler sampler = session().sampler();
+        return sampler.sample(Math.min(session().scrubTicks, sampler.totalTicks()));
     }
 
     public static void toggle() {
@@ -75,6 +96,7 @@ public final class CameraPathEditor {
 
         if (!active) {
             active = true;
+            lookingThrough = false;
 
             Camera camera = minecraft.gameRenderer.getMainCamera();
             CAMERA.reset(camera.getPosition(), camera.getYRot(), camera.getXRot());
@@ -167,14 +189,13 @@ public final class CameraPathEditor {
             return false;
         }
 
-        final Vec3 position = CAMERA.position(partialTick);
+        final CameraPathSampler.Pose pose = isLookingThrough() ? playheadPose() : new CameraPathSampler.Pose(CAMERA.position(partialTick), CAMERA.yaw(), CAMERA.pitch());
 
         final CameraAccessor accessor = (CameraAccessor) camera;
-        accessor.setRotationAccessor(CAMERA.yaw(), CAMERA.pitch());
-        accessor.setPositionAccessor(position.x, position.y, position.z);
+        accessor.setRotationAccessor(pose.yaw(), pose.pitch());
+        accessor.setPositionAccessor(pose.position().x, pose.position().y, pose.position().z);
 
-        // Keeps the local player visible while the camera flies around
-        accessor.setDetachedAccessor(true);
+        accessor.setDetachedAccessor(pose.position().distanceToSqr(camera.getEntity().getEyePosition(partialTick)) > 1.0);
 
         return true;
     }

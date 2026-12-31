@@ -1,7 +1,5 @@
 package dev.xylonity.knightlib.api.util;
 
-import org.joml.Math;
-
 /**
  * Mutable RGBA color parser with additional color utilities
  */
@@ -95,12 +93,7 @@ public class KnightLibColor {
     }
 
     public int toInt() {
-        final int alpha = Math.clamp(Math.round(this.alpha * 255), 0, 255);
-        final int red = Math.clamp(Math.round(this.red * 255), 0, 255);
-        final int green = Math.clamp(Math.round(this.green * 255), 0, 255);
-        final int blue = Math.clamp(Math.round(this.blue * 255), 0, 255);
-
-        return (alpha << 24) + (red << 16) + (green << 8) + blue;
+        return toArgb();
     }
 
     /**

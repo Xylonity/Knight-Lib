@@ -2,10 +2,14 @@ package dev.xylonity.knightlib.client.animation.model;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.xylonity.knightlib.client.texture.PaintedTexture;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import net.minecraft.util.FastColor;
 import net.minecraft.world.phys.Vec3;
+
+import java.util.Arrays;
 
 /**
  * Immutable baked cube geometry. By the time a cube gets here means it's ready for rendering as almost every pass is applied.
@@ -28,7 +32,6 @@ public final class GeoCube {
     }
 
     public GeoCube(Face[] faces, float authoredSizeX, float authoredSizeY, float authoredSizeZ) {
-        this.faces = faces;
         this.flatX = authoredSizeX == 0f;
         this.flatY = authoredSizeY == 0f;
         this.flatZ = authoredSizeZ == 0f;
@@ -46,6 +49,8 @@ public final class GeoCube {
         }
 
         this.absoluteExtents = new Vec3(x, y, z);
+        // The sides of a decal have no area
+        this.faces = Arrays.stream(faces).filter(face -> !face.isEmpty()).toArray(Face[]::new);
     }
 
     public Vec3 absoluteExtents() {
@@ -53,9 +58,11 @@ public final class GeoCube {
     }
 
     public void render(PoseStack poseStack, VertexConsumer consumer, int packedLight, int packedOverlay, float r, float g, float b, float a) {
+        final int color = FastColor.ARGB32.colorFromFloat(a, r, g, b);
         final Matrix4f pose = poseStack.last().pose();
         final Matrix3f normalMatrix = poseStack.last().normal();
         final Vector3f scratch = new Vector3f();
+        final Vector3f transformed = new Vector3f();
 
         for (final Face face : faces) {
             final Vector3f normal = normalMatrix.transform(face.normal().x(), face.normal().y(), face.normal().z(), scratch);
@@ -63,16 +70,32 @@ public final class GeoCube {
 
             for (final Vertex vertex : face.vertices()) {
                 final Vector3f position = vertex.position();
-                consumer.addVertex(pose, position.x(), position.y(), position.z())
-                        .setColor(r, g, b, a)
-                        .setUv(vertex.u(), vertex.v())
-                        .setOverlay(packedOverlay)
-                        .setLight(packedLight)
-                        .setNormal(normal.x(), normal.y(), normal.z());
+                pose.transformPosition(position.x(), position.y(), position.z(), transformed);
+
+                consumer.addVertex(
+                        transformed.x(), transformed.y(), transformed.z(),
+                        color,
+                        vertex.u(), vertex.v(),
+                        packedOverlay, packedLight,
+                        normal.x(), normal.y(), normal.z()
+                );
+
             }
 
         }
 
+    }
+
+    /**
+     * Same cube with only the faces where the texture has something painted
+     */
+    GeoCube painted(PaintedTexture texture) {
+        final Face[] painted = Arrays.stream(faces).filter(face -> face.isPainted(texture)).toArray(Face[]::new);
+        return new GeoCube(painted, flatX ? 0f : 1f, flatY ? 0f : 1f, flatZ ? 0f : 1f);
+    }
+
+    boolean hasFaces() {
+        return faces.length > 0;
     }
 
     /**
@@ -95,7 +118,26 @@ public final class GeoCube {
             Vector3f normal,
             Vertex[] vertices
     ) {
-        ;;
+
+        boolean isEmpty() {
+            return vertices[0].position().equals(vertices[1].position()) || vertices[1].position().equals(vertices[2].position());
+        }
+
+        boolean isPainted(PaintedTexture texture) {
+            float minU = Float.POSITIVE_INFINITY;
+            float minV = Float.POSITIVE_INFINITY;
+            float maxU = Float.NEGATIVE_INFINITY;
+            float maxV = Float.NEGATIVE_INFINITY;
+            for (final Vertex vertex : vertices) {
+                minU = Math.min(minU, vertex.u());
+                minV = Math.min(minV, vertex.v());
+                maxU = Math.max(maxU, vertex.u());
+                maxV = Math.max(maxV, vertex.v());
+            }
+
+            return texture.isPainted(minU, minV, maxU, maxV);
+        }
+
     }
 
     public record Vertex(

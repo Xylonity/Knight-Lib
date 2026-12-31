@@ -234,7 +234,13 @@ public class KnightLibNeoForgeServerEvents {
 
             if (knightEvent.isCancelled()) {
                 event.setCanceled(true);
+                // The client has already used the item on its side
+                if (event.getEntity() instanceof ServerPlayer player) {
+                    player.containerMenu.sendAllDataToRemote();
+                }
+
             }
+
         }
 
         @SubscribeEvent

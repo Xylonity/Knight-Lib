@@ -9,6 +9,7 @@ import dev.xylonity.knightlib.client.camera.editor.CameraPathEditor;
 import dev.xylonity.knightlib.client.camera.editor.EditorPathRenderer;
 import dev.xylonity.knightlib.client.animation.AnimationSyncClient;
 import dev.xylonity.knightlib.client.entity.data.internal.AttachmentsClient;
+import dev.xylonity.knightlib.client.item.KnightLibWeaponClient;
 import dev.xylonity.knightlib.client.screen.bossbar.BossBarLinks;
 import dev.xylonity.knightlib.api.event.impl.client.*;
 import dev.xylonity.knightlib.api.event.impl.interop.TickPhase;
@@ -189,6 +190,7 @@ public class KnightLibClientEvents {
 
     @RegisterEvent(priority = 100)
     public static void onLogin(final ClientLoginEvent event) {
+        KnightLibWeaponClient.keepVanillaHands();
         BossMusicRegistry.clear();
         BossMusicManager.clear();
         CameraShakeManager.clearAll();

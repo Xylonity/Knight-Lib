@@ -139,7 +139,6 @@ public final class GeoBoneHitboxRig implements BoneHitboxRig {
 
     private void emitWorldPose(Vec3 rootPosition, float bodyYaw, Set<String> requested, float modelScale, BoneHitboxPoseProvider.BoneTransformSink transforms) {
         final Matrix4f root = new Matrix4f()
-                .translation((float) rootPosition.x, (float) rootPosition.y, (float) rootPosition.z)
                 .rotateY((float) Math.toRadians(180f - bodyYaw))
                 .scale(modelScale);
 
@@ -176,7 +175,8 @@ public final class GeoBoneHitboxRig implements BoneHitboxRig {
                 continue;
             }
 
-            transforms.update(bone.name, new Vec3(position.x(), position.y(), position.z()), rotationAndScale, scaleX, scaleY, scaleZ);
+            // The world position is added at the end as floats lose precision far away from spawn
+            transforms.update(bone.name, rootPosition.add(position.x(), position.y(), position.z()), rotationAndScale, scaleX, scaleY, scaleZ);
         }
 
     }

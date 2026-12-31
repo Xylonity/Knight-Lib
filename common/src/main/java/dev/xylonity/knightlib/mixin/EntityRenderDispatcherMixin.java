@@ -34,7 +34,8 @@ public abstract class EntityRenderDispatcherMixin {
                     value = "INVOKE",
                     target = "Lcom/mojang/blaze3d/vertex/PoseStack;popPose()V",
                     ordinal = 0
-            )
+            ),
+            require = 0
     )
     private <E extends Entity> void knightlib$renderOBBHitboxes(E entity, double x, double y, double z, float rotationYaw, float partialTicks, PoseStack poseStack, MultiBufferSource buffer, int packedLight, CallbackInfo ci) {
         if (!shouldRenderHitBoxes() || entity.isInvisible() || Minecraft.getInstance().showOnlyReducedInfo()) {
@@ -46,10 +47,10 @@ public abstract class EntityRenderDispatcherMixin {
         // Renders the bone hitbox OBBs from the given entity
         if (entity instanceof BoneHitboxHolder hitboxHolder) {
             final BoneHitboxManager manager = hitboxHolder.getBoneHitboxManager();
-            if (manager != null && manager.isActive()) {
+            if (manager != null) {
                 manager.updateClientPose(partialTicks);
                 for (final BoneHitbox hitbox : manager.getAll()) {
-                    if (!hitbox.isEnabled()) {
+                    if (!manager.isHitboxActive(hitbox)) {
                         continue;
                     }
 

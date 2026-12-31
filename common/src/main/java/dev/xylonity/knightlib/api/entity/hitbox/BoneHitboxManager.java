@@ -1,5 +1,7 @@
 package dev.xylonity.knightlib.api.entity.hitbox;
 
+import dev.xylonity.knightlib.api.entity.data.Attachments;
+import dev.xylonity.knightlib.registry.KnightLibAttachments;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -28,21 +30,25 @@ public class BoneHitboxManager {
     /// Server ticks of bone pose history
     private static final int REWIND_TICKS = 5;
 
-    private static final double ATTACK_TOLERANCE = 0.25d;
-    private static final int MAX_SWEEP_SAMPLES = 4;
-    private static final double MAX_SWEEP_DISTANCE = 10d;
-
     private final LivingEntity owner;
+
     private final Map<String, BoneHitbox> hitboxes = new LinkedHashMap<>();
     private final Map<String, Long> lastTransformTicks = new HashMap<>();
     private final Map<String, Integer> timedDisables = new HashMap<>();
     private final ArrayDeque<PoseSnapshot> history = new ArrayDeque<>();
+
     private boolean active = true;
+    private boolean bonesOnly;
     private int transformTimeoutTicks;
+
+    private long clientPoseTick = Long.MIN_VALUE;
+    private @Nullable Set<String> syncedDisabled;
+    private @Nullable BoneHitbox hurtHitbox;
 
     private @Nullable BiConsumer<BoneHitbox, Entity> hitCallback;
     private @Nullable BoneHitboxPoseProvider poseProvider;
     private @Nullable BoneHitboxRig rig;
+
     private ToDoubleFunction<LivingEntity> modelScale = ignored -> 1d;
 
     public BoneHitboxManager(LivingEntity owner) {
@@ -86,6 +92,29 @@ public class BoneHitboxManager {
 
     public boolean isActive() {
         return active;
+    }
+
+    /**
+     * Makes players and projectiles go through the bbox of the entity so only its attackable hitboxes can be hit
+     */
+    public BoneHitboxManager bonesOnly() {
+        this.bonesOnly = true;
+        return this;
+    }
+
+    public boolean isBonesOnly() {
+        if (!bonesOnly || (owner.level().isClientSide && rig == null)) {
+            return false;
+        }
+
+        for (final BoneHitbox hitbox : hitboxes.values()) {
+            if (hitbox.reactsWhenAttacked() && isHitboxEnabled(hitbox)) {
+                return true;
+            }
+
+        }
+
+        return false;
     }
 
     /**
@@ -133,7 +162,7 @@ public class BoneHitboxManager {
      * Client mirror of the server pose
      */
     public void updateClientPose(float partialTick) {
-        if (!owner.level().isClientSide || rig == null || !active) {
+        if (!owner.level().isClientSide || rig == null) {
             return;
         }
 
@@ -208,11 +237,16 @@ public class BoneHitboxManager {
     }
 
     public void tick() {
-        if (!active || owner.level().isClientSide) {
+        if (owner.level().isClientSide) {
+            return;
+        }
+        if (!active) {
+            syncDisabledHitboxes();
             return;
         }
 
         tickTimedEnables();
+        syncDisabledHitboxes();
 
         if (rig != null) {
             for (final BoneHitbox hitbox : hitboxes.values()) {
@@ -261,7 +295,7 @@ public class BoneHitboxManager {
                 broadPhase = broadPhase == null ? sampleBounds : broadPhase.minmax(sampleBounds);
             }
 
-            final List<Entity> entities = owner.level().getEntities(owner, broadPhase, hitbox.getFilter());
+            final List<Entity> entities = owner.level().getEntities(owner, broadPhase, entity -> hitbox.canTouch(owner, entity));
             for (final Entity entity : entities) {
                 if (entity == owner) {
                     continue;
@@ -272,6 +306,10 @@ public class BoneHitboxManager {
 
                 for (final OBB sample : sweep) {
                     if (sample.intersects(entity.getBoundingBox())) {
+                        if (!hitbox.goesThroughBlocks() && !isExposed(entity)) {
+                            break;
+                        }
+
                         hitbox.applyCooldown(entity);
 
                         if (hitbox.reactsOnContact()) {
@@ -296,8 +334,40 @@ public class BoneHitboxManager {
 
     }
 
-    private boolean isHitboxActive(BoneHitbox hitbox) {
-        if (!hitbox.isEnabled() || !hitbox.testCondition()) {
+    /**
+     * Whether a hitbox is switched on
+     */
+    public boolean isHitboxEnabled(BoneHitbox hitbox) {
+        if (owner.level().isClientSide && hitbox.reactsWhenAttacked() && Attachments.has(owner, KnightLibAttachments.DISABLED_HITBOXES)) {
+            return !Attachments.get(owner, KnightLibAttachments.DISABLED_HITBOXES).contains(hitbox.getBoneName());
+        }
+
+        return active && hitbox.isEnabled() && hitbox.testCondition();
+    }
+
+    private void syncDisabledHitboxes() {
+        if (!hasAttackableHitboxes()) {
+            return;
+        }
+
+        final Set<String> disabledHitboxes = new HashSet<>();
+        for (final BoneHitbox hitbox : hitboxes.values()) {
+            if (hitbox.reactsWhenAttacked() && !isHitboxEnabled(hitbox)) {
+                disabledHitboxes.add(hitbox.getBoneName());
+            }
+
+        }
+
+        if (!disabledHitboxes.equals(syncedDisabled)) {
+            syncedDisabled = disabledHitboxes;
+            Attachments.set(owner, KnightLibAttachments.DISABLED_HITBOXES, disabledHitboxes);
+        }
+
+    }
+
+    /// Whether a hitbox is switched on and inside one of its activation windows
+    public boolean isHitboxActive(BoneHitbox hitbox) {
+        if (!isHitboxEnabled(hitbox)) {
             return false;
         }
 
@@ -372,11 +442,11 @@ public class BoneHitboxManager {
         final double displacement = current.getCenter().distanceTo(previous.getCenter());
         final Vec3 halfExtents = current.getHalfExtents();
         final double minHalf = Math.max(0.05d, Math.min(halfExtents.x, Math.min(halfExtents.y, halfExtents.z)));
-        if (displacement <= minHalf || displacement > MAX_SWEEP_DISTANCE) {
+        if (displacement <= minHalf || displacement > 10d) {
             return List.of(current);
         }
 
-        final int steps = (int) Math.min(MAX_SWEEP_SAMPLES, Math.ceil(displacement / minHalf));
+        final int steps = (int) Math.min(4, Math.ceil(displacement / minHalf));
         final List<OBB> samples = new ArrayList<>(steps);
         final Quaternionf from = new Quaternionf().setFromNormalized(previous.toMatrix());
         final Quaternionf to = new Quaternionf().setFromNormalized(current.toMatrix());
@@ -395,9 +465,6 @@ public class BoneHitboxManager {
     public @Nullable RayHit rayTraceAttackable(Vec3 start, Vec3 end) {
         Objects.requireNonNull(start, "start");
         Objects.requireNonNull(end, "end");
-        if (!active) {
-            return null;
-        }
 
         final Vec3 direction = end.subtract(start);
         final double length = direction.length();
@@ -407,18 +474,14 @@ public class BoneHitboxManager {
 
         BoneHitbox closestHitbox = null;
         double closestDistance = Double.POSITIVE_INFINITY;
-        for (BoneHitbox hitbox : hitboxes.values()) {
-            if (!isHitboxActive(hitbox) || !hitbox.reactsWhenAttacked()) {
-                continue;
-            }
-
+        for (final BoneHitbox hitbox : hitboxes.values()) {
             final OBB obb = hitbox.getCurrentOBB();
-            if (obb == null) {
+            if (obb == null || !hitbox.reactsWhenAttacked()) {
                 continue;
             }
 
             final double distance = obb.rayIntersects(start, end);
-            if (distance >= 0d && distance < closestDistance) {
+            if (distance >= 0d && distance < closestDistance && isHitboxActive(hitbox)) {
                 closestHitbox = hitbox;
                 closestDistance = distance;
             }
@@ -431,6 +494,40 @@ public class BoneHitboxManager {
 
         final Vec3 location = start.add(direction.scale(closestDistance / length));
         return new RayHit(closestHitbox, location, closestDistance);
+    }
+
+    ///Client raytrace that only computes the interpolated pose when the ray passes close to a hitbox
+    public @Nullable RayHit rayTraceClient(Vec3 start, Vec3 end, float partialTick) {
+        final AABB range = owner.getBoundingBox().inflate(32d);
+        if (!hasAttackableHitboxes() || (!range.contains(start) && range.clip(start, end).isEmpty())) {
+            return null;
+        }
+
+        final long now = owner.level().getGameTime();
+        if (clientPoseTick != now) {
+            clientPoseTick = now;
+            updateClientPose(partialTick);
+        }
+
+        if (!passesNearAttackable(start, end)) {
+            return null;
+        }
+
+        updateClientPose(partialTick);
+
+        return rayTraceAttackable(start, end);
+    }
+
+    private boolean passesNearAttackable(Vec3 start, Vec3 end) {
+        for (final BoneHitbox hitbox : hitboxes.values()) {
+            final OBB obb = hitbox.getCurrentOBB();
+            if (obb != null && hitbox.reactsWhenAttacked() && obb.inflate(2d).rayIntersects(start, end) >= 0d) {
+                return true;
+            }
+
+        }
+
+        return false;
     }
 
     /**
@@ -448,50 +545,86 @@ public class BoneHitboxManager {
             return false;
         }
 
-        final double reach = attacker.isCreative() ? 6d : 3d;
-        final Vec3 start = attacker.getEyePosition();
-        final Vec3 view = attacker.getViewVector(1f);
-        final Vec3 end = start.add(view.scale(reach));
-
+        final double reach = attacker.entityInteractionRange() + 1d;
         final long now = owner.level().getGameTime();
-        double closestDistance = Double.POSITIVE_INFINITY;
         for (final PoseSnapshot snapshot : history) {
             if (now - snapshot.gameTime() > REWIND_TICKS) {
                 break;
             }
 
             final OBB obb = snapshot.attackableObbs().get(boneName);
-            if (obb == null) {
-                continue;
-            }
+            if (obb != null && canReach(attacker, obb, reach)) {
+                hurtHitbox = requested;
+                try {
+                    requested.handleAttack(owner, attacker);
+                }
+                finally {
+                    hurtHitbox = null;
+                }
 
-            final double distance = obb.inflate(ATTACK_TOLERANCE).rayIntersects(start, end);
-            if (distance >= 0d && distance < closestDistance) {
-                closestDistance = distance;
+                return true;
             }
 
         }
 
-        if (!Double.isFinite(closestDistance)) {
+        return false;
+    }
+
+    /// Hitbox the current attack or projectile is hurting the owner
+    public @Nullable BoneHitbox getHurtHitbox() {
+        return hurtHitbox;
+    }
+
+    /// Internal, only set while a hit is being processed
+    public void setHurtHitbox(@Nullable BoneHitbox hitbox) {
+        this.hurtHitbox = hitbox;
+    }
+
+    private static boolean canReach(ServerPlayer attacker, OBB obb, double reach) {
+        // Looking at the hitbox isn't required as the client sends the attack before the rotation of that same tick
+        final Vec3 eye = attacker.getEyePosition();
+        final Vec3 closest = obb.closestPoint(eye);
+        if (closest.distanceToSqr(eye) > reach * reach) {
             return false;
         }
 
-        final Vec3 location = start.add(view.scale(closestDistance));
-        final BlockHitResult blockHit = owner.level().clip(new ClipContext(
-                start,
-                location,
-                ClipContext.Block.COLLIDER,
-                ClipContext.Fluid.NONE,
-                attacker
-        ));
-
-        if (blockHit.getType() != HitResult.Type.MISS && blockHit.getLocation().distanceToSqr(start) + 1.0E-6 < location.distanceToSqr(start)) {
-            return false;
+        final List<Vec3> targets = new ArrayList<>();
+        final Vec3 view = attacker.getViewVector(1f);
+        final double aimed = obb.inflate(0.25d).rayIntersects(eye, eye.add(view.scale(reach)));
+        if (aimed >= 0d) {
+            targets.add(eye.add(view.scale(aimed)));
         }
 
-        requested.handleAttack(owner, attacker);
+        targets.add(closest);
+        targets.add(obb.getCenter());
 
-        return true;
+        Collections.addAll(targets, obb.getCorners());
+
+        for (final Vec3 target : targets) {
+            if (target.distanceToSqr(eye) <= reach * reach && hasClearPath(attacker, eye, target)) {
+                return true;
+            }
+
+        }
+
+        return false;
+    }
+
+    /// Blocks only protect the target if they cover it from both the eyes and the center of the entity
+    private boolean isExposed(Entity target) {
+        for (final Vec3 start : List.of(owner.getEyePosition(), owner.getBoundingBox().getCenter())) {
+            if (hasClearPath(owner, start, target.getEyePosition()) || hasClearPath(owner, start, target.getBoundingBox().getCenter())) {
+                return true;
+            }
+
+        }
+
+        return false;
+    }
+
+    private static boolean hasClearPath(LivingEntity attacker, Vec3 start, Vec3 end) {
+        final BlockHitResult blockHit = attacker.level().clip(new ClipContext(start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, attacker));
+        return blockHit.getType() == HitResult.Type.MISS || blockHit.getLocation().distanceToSqr(start) + 1.0E-6 >= end.distanceToSqr(start);
     }
 
     /**

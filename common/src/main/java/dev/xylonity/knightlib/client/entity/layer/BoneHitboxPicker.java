@@ -3,10 +3,10 @@ package dev.xylonity.knightlib.client.entity.layer;
 import dev.xylonity.knightlib.KnightLib;
 import dev.xylonity.knightlib.api.entity.hitbox.BoneHitboxHolder;
 import dev.xylonity.knightlib.api.entity.hitbox.BoneHitboxManager;
+import dev.xylonity.knightlib.api.entity.hitbox.internal.BoneHitboxLevel;
 import dev.xylonity.knightlib.network.packets.BoneHitboxAttackC2S;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -19,10 +19,6 @@ import org.jetbrains.annotations.Nullable;
 public final class BoneHitboxPicker {
 
     private static @Nullable Selection selection;
-
-    private BoneHitboxPicker() {
-        ;;
-    }
 
     public static void pick(Minecraft minecraft, float partialTick) {
         selection = null;
@@ -46,32 +42,17 @@ public final class BoneHitboxPicker {
         Entity closestOwner = null;
         BoneHitboxManager.RayHit closestHit = null;
         double closestDistance = Double.POSITIVE_INFINITY;
-        for (final Entity entity : minecraft.level.entitiesForRendering()) {
-            if (entity == camera || entity.isSpectator() || !entity.isPickable() || !(entity instanceof BoneHitboxHolder holder)) {
-                continue;
-            }
-            if (entity.distanceToSqr(start) > 32d * 32d) {
+        for (final Entity entity : ((BoneHitboxLevel) minecraft.level).knightlib$getBoneHitboxHolders()) {
+            if (entity == camera || entity.isSpectator() || !entity.isPickable()) {
                 continue;
             }
 
-            final BoneHitboxManager manager = holder.getBoneHitboxManager();
+            final BoneHitboxManager manager = ((BoneHitboxHolder) entity).getBoneHitboxManager();
             if (manager == null || manager.getOwner() != entity) {
                 continue;
             }
-            if (!manager.hasAttackableHitboxes()) {
-                continue;
-            }
 
-            // Coarse cull to prevent computing the hitbox on non-relevant cases
-            final AABB coarse = entity.getBoundingBox().inflate(4d);
-            if (!coarse.contains(start) && coarse.clip(start, end).isEmpty()) {
-                continue;
-            }
-
-            // Refreshes the client right before ray tracing so the picked OBBs always match the current interpolated pose
-            manager.updateClientPose(partialTick);
-
-            final BoneHitboxManager.RayHit hit = manager.rayTraceAttackable(start, end);
+            final BoneHitboxManager.RayHit hit = manager.rayTraceClient(start, end, partialTick);
             if (hit == null || hit.distance() >= closestDistance) {
                 continue;
             }

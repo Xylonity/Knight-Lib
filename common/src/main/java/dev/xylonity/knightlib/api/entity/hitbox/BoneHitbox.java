@@ -32,6 +32,8 @@ import java.util.function.Predicate;
  */
 public class BoneHitbox {
 
+    private static final Predicate<Entity> ANY_LIVING = entity -> entity instanceof LivingEntity;
+
     private final String boneName;
     private @Nullable Vec3 baseHalfExtents;
     private @Nullable Vec3 halfExtents;
@@ -43,13 +45,20 @@ public class BoneHitbox {
     private boolean enabled = true;
     private final List<ActivationWindow> activationWindows = new ArrayList<>();
     private @Nullable BooleanSupplier condition;
-    private Predicate<Entity> filter = entity -> entity instanceof LivingEntity;
+
+    private Predicate<Entity> filter = ANY_LIVING;
+
+    private boolean throughBlocks;
 
     private @Nullable OBB currentOBB;
     private @Nullable OBB previousOBB;
+
     private @Nullable ContactHandler contactHandler;
     private @Nullable AttackHandler attackHandler;
+
     private final Map<Integer, Integer> hitCooldowns = new HashMap<>();
+
+    private float damageMultiplier = 1f;
 
     private BoneHitbox(String boneName, @Nullable Vec3 halfExtents, boolean autoSize) {
         if (boneName == null || boneName.isBlank() || boneName.length() > 64) {
@@ -146,6 +155,14 @@ public class BoneHitbox {
     }
 
     /**
+     * Lets this hitbox touch entities behind walls
+     */
+    public BoneHitbox throughBlocks() {
+        this.throughBlocks = true;
+        return this;
+    }
+
+    /**
      * Defines what this hitbox does when its animated volume touches another entity
      */
     public BoneHitbox onContact(ContactHandler handler) {
@@ -175,6 +192,10 @@ public class BoneHitbox {
 
     }
 
+    public BoneHitbox meleeOnContact() {
+        return onContact((hitbox, owner, target) -> owner.doHurtTarget(target));
+    }
+
     /**
      * Attacked behavior that performs the attack through the player
      */
@@ -185,6 +206,19 @@ public class BoneHitbox {
     public BoneHitbox damageOwner(float amount) {
         validateDamage(amount);
         return onAttacked((hitbox, owner, attacker) -> owner.hurt(owner.damageSources().playerAttack(attacker), amount));
+    }
+
+    /**
+     * Scales the damage dealt to the owner through this hitbox. 0 blocks the hit.
+     */
+    public BoneHitbox damageMultiplier(float multiplier) {
+        validateDamage(multiplier);
+        this.damageMultiplier = multiplier;
+        return attackHandler == null ? damageOwner() : this;
+    }
+
+    public float getDamageMultiplier() {
+        return damageMultiplier;
     }
 
     public String getBoneName() {
@@ -235,6 +269,18 @@ public class BoneHitbox {
 
     public Predicate<Entity> getFilter() {
         return filter;
+    }
+
+    boolean canTouch(LivingEntity owner, Entity target) {
+        if (!filter.test(target)) {
+            return false;
+        }
+
+        return filter != ANY_LIVING || (owner.canAttack((LivingEntity) target) && !owner.isAlliedTo(target) && !owner.isPassengerOfSameVehicle(target));
+    }
+
+    boolean goesThroughBlocks() {
+        return throughBlocks;
     }
 
     public boolean reactsOnContact() {

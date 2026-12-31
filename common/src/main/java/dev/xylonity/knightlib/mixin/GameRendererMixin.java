@@ -75,6 +75,14 @@ public class GameRendererMixin {
 
     }
 
+    @Inject(method = "renderItemInHand", at = @At("HEAD"), cancellable = true)
+    private void knightlib$hideHandInCameraEditor(Camera camera, float partialTicks, Matrix4f projection, CallbackInfo ci) {
+        if (CameraPathEditor.isActive()) {
+            ci.cancel();
+        }
+
+    }
+
     @Inject(method = "bobHurt", at = @At("RETURN"))
     private void knightlib$applyCameraRoll(PoseStack poseStack, float partialTicks, CallbackInfo ci) {
         if (knightlib$cameraRoll != 0f) {
@@ -119,7 +127,7 @@ public class GameRendererMixin {
     /**
      * Runs right after the gui passes so the camera path is drawn anyway
      */
-    @Inject(method = "render(Lnet/minecraft/client/DeltaTracker;Z)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphics;flush()V"))
+    @Inject(method = "render(Lnet/minecraft/client/DeltaTracker;Z)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphics;flush()V"), require = 0)
     private void knightlib$renderCameraPathOverlay(DeltaTracker deltaTracker, boolean renderLevel, CallbackInfo ci) {
         if (renderLevel && minecraft.level != null) {
             final GuiGraphics graphics = new GuiGraphics(minecraft, minecraft.renderBuffers().bufferSource());

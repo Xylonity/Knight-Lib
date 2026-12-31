@@ -115,7 +115,7 @@ public class KnightLibUtil {
                 .getEntities(from, new AABB(eye, eye).inflate(range), e -> !e.equals(from) && filter.test(e))
                 .stream()
                 .filter(e -> {
-                    Vec3 toTarget = (e instanceof LivingEntity living) ? living.getEyePosition() : e.getBoundingBox().getCenter().subtract(eye);
+                    Vec3 toTarget = (e instanceof LivingEntity living ? living.getEyePosition() : e.getBoundingBox().getCenter()).subtract(eye);
                     double dist = toTarget.length();
 
                     if (dist > range) return false;

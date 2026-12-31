@@ -73,6 +73,8 @@ public class KnightLibNeoForgeClientEvents {
                 final BossBarRegistrationEvent bossBarEvent = new BossBarRegistrationEvent();
                 KnightLibEvents.CLIENT.dispatch(bossBarEvent);
 
+                KnightLibEvents.CLIENT.dispatch(new HumanoidAnimationRegistrationEvent());
+
                 final RenderLayerRegistrationEventNeoForge renderLayerEvent = new RenderLayerRegistrationEventNeoForge();
                 KnightLibEvents.CLIENT.dispatch(renderLayerEvent);
 

@@ -32,6 +32,7 @@ public final class CameraPathManager {
 
         cancelActive();
         active = new CameraPathPlayback(path, onComplete);
+        active.prepareFov();
     }
 
     public static void stop() {

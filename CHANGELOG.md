@@ -1,3 +1,25 @@
+# 2.2.0
+- Added new hooks to customize how players and other humanoids pose and hold their items (from upcoming mod Nodule)
+- Animated models (using the bedrock format) now render faster
+- Glowing layers now only render the parts that actually glow
+- Bone hitboxes can now be hit even when they are far away from the mob's body
+- Bone hitboxes can now make a mob take more or less damage depending on where it's hit, projectiles included
+- Projectiles now hit the bone hitboxes inside the mob's regular hitbox
+- Added a mode where players and projectiles can only hit the bone hitboxes of a mob, ignoring its regular hitbox
+- Bone hitboxes can now deal the mob's normal melee damage to whatever they touch
+- By default bone hitboxes no longer touch anything through walls
+- Added an event for when a player right clicks an entity
+- Fixed some hits on bone hitboxes being ignored when turning quickly or after the server turned them on or off
+- Fixed bone hitboxes being slightly misplaced far away from spawn
+- Fixed hits on bone hitboxes being ignored when the player had extra reach
+- Fixed LivingDeathEvent not firing on fabric when a player died
+- Fixed LivingHurtEvent firing on fabric when the entity was immune to the damage
+- Fixed PlayerChangedDimensionEvent giving the wrong origin dimension on fabric
+- Fixed blocks cancelled with EntityPlaceBlockEvent still using up the item and removing what was there before on fabric
+- Fixed blocks cancelled with EntityPlaceBlockEvent showing fewer items than you really had on neoforge
+- Fixed KnightLibUtil#getEntitiesInLineOfSight not finding mobs or players
+- Fixed KnightLibColor#toInt giving wrong colors when a value was above 1
+
 # 2.1.1
 - Fixed a random crash on neoforge startup when several mods using knightlib register their content at the same time
 - Fixed a random crash on neoforge client startup when several mods register persistent sound profiles at the same time
