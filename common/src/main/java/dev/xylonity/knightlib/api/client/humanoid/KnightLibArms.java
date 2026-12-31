@@ -40,12 +40,17 @@ public final class KnightLibArms {
 
     /// First person, renders an arm of the player with its hand there, coming from its side of the screen and stretching a bit if it's too far
     public static void renderFirstPerson(PoseStack poseStack, MultiBufferSource buffers, int packedLight, AbstractClientPlayer player, HumanoidArm arm, Vector3f hand, float shift) {
+        renderFirstPerson(poseStack, buffers, packedLight, player, arm, hand, new Vector3f((arm == HumanoidArm.RIGHT ? 0.45F : -0.45F) + shift, -0.95F, -0.1F), 1.3F);
+    }
+
+    /// First person, renders an arm of the player with its hand there, coming from that shoulder and stretching up to that much if it's too far
+    public static void renderFirstPerson(PoseStack poseStack, MultiBufferSource buffers, int packedLight, AbstractClientPlayer player, HumanoidArm arm, Vector3f hand, Vector3f shoulder, float maxStretch) {
         if (player.isInvisible() || !(Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(player) instanceof PlayerRenderer renderer)) {
             return;
         }
 
         final float side = arm == HumanoidArm.RIGHT ? 1 : -1;
-        final Vector3f along = new Vector3f(hand).sub(side * 0.45F + shift, -0.95F, -0.1F).normalize();
+        final Vector3f along = new Vector3f(hand).sub(shoulder).normalize();
         final Vector3f across = new Vector3f(1, 0, 0).fma(-along.x, along).normalize();
         // Up to the bottom of the screen
         final float reach = (hand.y + 0.15F - 0.7F * hand.z) / (along.y - 0.7F * along.z);
@@ -54,7 +59,7 @@ public final class KnightLibArms {
 
         poseStack.translate(hand.x, hand.y, hand.z);
         poseStack.mulPose(new Matrix3f(across, along, new Vector3f(across).cross(along)).getNormalizedRotation(new Quaternionf()));
-        poseStack.scale(1, Mth.clamp(reach / 0.625F, 1, 1.3F), 1);
+        poseStack.scale(1, Mth.clamp(reach / 0.625F, 1, maxStretch), 1);
 
         // Undoes where the model has its arm
         poseStack.translate(side * ("slim".equals(player.getModelName()) ? 0.5F : 1) / 16, -0.5F, 0);
